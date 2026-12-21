@@ -1,1 +1,15 @@
-{"devDependencies":{"typescript":"^5.9.3"},"exports":{".":"./src/index.ts"},"name":"@screenvault/contracts","private":true,"scripts":{"typecheck":"tsc --noEmit"},"type":"module","version":"0.2.0"}
+{
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "name": "@screenvault/contracts",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

@@ -6,9 +6,24 @@ The format follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
-### Planned
+## [1.0.0] - 2026-12-22
 
-- Download queue with progress controls
+### Added
+
+- Complete downloading with yt-dlp and FFmpeg: TV-compatible MP4,
+  maximum-quality MKV merge and audio-only M4A
+- Persistent queue and history with progress, speed, ETA, pause, resume,
+  cancel, retry, duplicate protection and open file/folder
+- Batch links, playlist selection, clipboard paste and rights confirmation
+- Settings for download folder, defaults and simultaneous downloads
+- Guided plain-language interface with Download, Queue, History, Settings and
+  Help views in light, dark and system appearance
+- One-time Windows installer with desktop shortcut, one-click starter, and
+  macOS/Linux install/start scripts
+- Helper landing page, honest update check, clean release packaging and
+  tag-based GitHub Release workflow
+- User guide, any-device setup guide, troubleshooting, release guide and QA
+  checklist
 
 ## [0.2.0] - 2026-12-22
 

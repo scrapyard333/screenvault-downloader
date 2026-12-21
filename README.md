@@ -1,58 +1,68 @@
 # ScreenVault Downloader
 
-ScreenVault is Kian's private, personal video downloader. It is not a public
-downloading service.
+ScreenVault is Kian's private, personal video downloader. It is one product
+that runs on his own device: a friendly browser screen plus a private helper
+that does the downloading locally. It is not a public downloading service.
 
-The product has two parts:
+## Start here (Windows)
 
-- **`apps/web`** — a Next.js interface intended for Vercel.
-- **`apps/helper`** — a private Python helper installed only on Kian's other
-  laptop. It will perform analysis, downloading, merging and file management
-  locally with `yt-dlp` and FFmpeg.
+1. Unzip ScreenVault somewhere permanent.
+2. Open PowerShell in the folder and run once:
 
-This separation keeps large files on the laptop, avoids Vercel serverless
-timeouts/storage/bandwidth limits, and prevents the public web interface from
-becoming a shared downloading service.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\Install-ScreenVault.ps1
+   ```
 
-## Planned experience
+3. Double-click the **ScreenVault** desktop shortcut.
+4. Type the helper window's 6-digit code into the browser page and click
+   **Pair**.
+5. Paste a link, choose quality, tick the permission box, and download.
 
-- Paste one link, several links or a playlist
-- Preview title, thumbnail, duration and channel
-- Choose 2160p, 1440p, 1080p, 720p, 480p, 360p or another available size
-- See FPS, estimated size, container and codecs before downloading
-- **TV-compatible MP4** mode: highest suitable H.264 video with AAC audio
-- **Maximum quality** mode for the highest available stream
-- Audio-only, subtitles and thumbnail options
+Full plain-language instructions: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
+Setup on Windows, macOS or Linux: [`docs/SETUP_ANY_DEVICE.md`](docs/SETUP_ANY_DEVICE.md).
+Problems: [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
+
+## What it does
+
+- Single videos, batch links and playlist selection
+- Preview with thumbnail, title, channel, duration and real formats
+- 2160p, 1440p, 1080p, 720p, 480p and 360p maximum-resolution choices
+- **TV-compatible MP4** (H.264 + AAC) for TVs, LCDs and older Dell screens
+- **Maximum quality** and **audio-only M4A** modes
+- Subtitles and thumbnail/metadata embedding options
 - Queue with progress, speed, ETA, pause, resume, cancel and retry
-- History, download-folder settings and update notifications
+- Duplicate protection, history with search, and open file/folder
+- Settings for download folder, defaults and simultaneous downloads
+- Light, dark and system appearance; plain-language Help/FAQ
+- Secure 6-digit pairing; helper listens only on `127.0.0.1`
+- Update check that reports honestly when the private repo cannot be read
 
 Only save videos you own or have permission/a licence to save offline.
 ScreenVault does not bypass DRM, paywalls, private-video access controls or
 other access restrictions.
 
-## Repository layout
+## How it works
 
-```text
-apps/
-  web/       Next.js interface for Vercel
-  helper/    Private Python helper for Kian's other laptop
-packages/
-  contracts/ Shared TypeScript types for web/helper messages
-docs/        Architecture, roadmap and other-laptop setup notes
-scripts/     Windows setup/start helpers
-```
+- **`apps/web`** — Next.js interface. Runs locally with the helper, or can be
+  deployed to Vercel (see the browser limitation in the setup guide).
+- **`apps/helper`** — Python/FastAPI helper using `yt-dlp` and FFmpeg. It
+  analyses, downloads, merges and saves files directly on the device.
+- **`packages/contracts`** — shared TypeScript types.
+- **`scripts/`** — one-time installers, one-click starters and release
+  packaging for Windows, macOS and Linux.
+- **`docs/`** — user guide, setup, troubleshooting, architecture, roadmap,
+  release guide and QA checklist.
+
+Files stay on the device. Pairing, settings, queue and history are stored
+under `~/.screenvault/`; downloads go to `Downloads/ScreenVault` by default.
 
 ## Current status
 
-`v0.2.0`: secure pairing between the web interface and the helper running on
-Kian's other laptop, plus authenticated real link analysis. The helper prints a
-6-digit code that expires after 10 minutes; analysis shows video/playlist
-metadata and the real available formats, including TV-compatible MP4 choices.
-
-Next step: downloading with progress, pause, resume, cancel and retry.
+`v1.0.0`: complete personal product — pairing, analysis, downloading, queue,
+batch/playlists, history, settings, help, easy setup and release packaging.
 
 ## Versioning
 
-ScreenVault uses semantic versioning. User-visible changes go in
-[`CHANGELOG.md`](CHANGELOG.md), and stable builds will be published as GitHub
-Releases so the helper can check for updates.
+Semantic versioning. Changes are recorded in [`CHANGELOG.md`](CHANGELOG.md);
+pushing a `v*` tag builds a clean release zip and publishes a private GitHub
+Release. See [`docs/RELEASE.md`](docs/RELEASE.md).

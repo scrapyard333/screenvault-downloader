@@ -1,1 +1,19 @@
-{"description":"Private personal video downloader with a Vercel web interface and local helper","engines":{"node":">=22"},"name":"screenvault-downloader","private":true,"scripts":{"build:web":"npm run build --workspace=@screenvault/web","dev:web":"npm run dev --workspace=@screenvault/web","lint:web":"npm run lint --workspace=@screenvault/web","typecheck":"npm run typecheck --workspaces --if-present"},"version":"0.2.0","workspaces":["apps/web","packages/contracts"]}
+{
+  "description": "Private personal video downloader with a Vercel web interface and local helper",
+  "engines": {
+    "node": ">=22"
+  },
+  "name": "screenvault-downloader",
+  "private": true,
+  "scripts": {
+    "build:web": "npm run build --workspace=@screenvault/web",
+    "dev:web": "npm run dev --workspace=@screenvault/web",
+    "lint:web": "npm run lint --workspace=@screenvault/web",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "version": "1.0.0",
+  "workspaces": [
+    "apps/web",
+    "packages/contracts"
+  ]
+}

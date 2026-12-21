@@ -113,3 +113,126 @@ export interface DownloadRequest {
   includeThumbnail: boolean;
   rightsConfirmed: boolean;
 }
+
+/** Current ScreenVault product version (web + contracts). */
+export const SCREENVAULT_VERSION = "1.0.0";
+
+/* ------------------------------------------------------------------ */
+/* Downloads (Steps 5–6)                                               */
+/* ------------------------------------------------------------------ */
+
+export type DownloadState =
+  | "queued"
+  | "downloading"
+  | "merging"
+  | "paused"
+  | "complete"
+  | "failed"
+  | "cancelled";
+
+export interface DownloadJob {
+  id: string;
+  url: string;
+  video_id: string | null;
+  title: string | null;
+  thumbnail: string | null;
+  duration: number | null;
+  format_id: string | null;
+  max_height: number | null;
+  quality_mode: QualityMode;
+  include_subtitles: boolean;
+  include_thumbnail: boolean;
+  state: DownloadState;
+  progress_percent: number | null;
+  downloaded_bytes: number | null;
+  total_bytes: number | null;
+  speed_bps: number | null;
+  eta_seconds: number | null;
+  output_path: string | null;
+  output_filename: string | null;
+  error: string | null;
+  duplicate: boolean;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+export interface CreateDownloadRequest {
+  url: string;
+  /** Exact format chosen after analysis, or null to let the helper pick. */
+  format_id: string | null;
+  max_height: ResolutionHeight;
+  quality_mode: QualityMode;
+  include_subtitles: boolean;
+  include_thumbnail: boolean;
+  rights_confirmed: boolean;
+  /** True to download again even if the helper already has this video. */
+  force: boolean;
+}
+
+/** Body of the helper's 409 response when a download already exists. */
+export interface DuplicateDownloadError {
+  detail: string;
+  existing_job_id: string;
+}
+
+export interface DownloadsResponse {
+  jobs: DownloadJob[];
+}
+
+export type DownloadAction =
+  | "cancel"
+  | "pause"
+  | "resume"
+  | "retry"
+  | "open-file"
+  | "open-folder";
+
+export interface BatchDownloadRequest {
+  urls: string[];
+  format_id: null;
+  max_height: ResolutionHeight;
+  quality_mode: QualityMode;
+  include_subtitles: boolean;
+  include_thumbnail: boolean;
+  rights_confirmed: boolean;
+  force: boolean;
+}
+
+export interface BatchDownloadError {
+  url: string;
+  error: string;
+}
+
+export interface BatchDownloadResponse {
+  jobs: DownloadJob[];
+  errors: BatchDownloadError[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Settings & updates                                                  */
+/* ------------------------------------------------------------------ */
+
+export interface Settings {
+  download_dir: string;
+  default_max_height: ResolutionHeight;
+  quality_mode: QualityMode;
+  include_subtitles: boolean;
+  include_thumbnail: boolean;
+  concurrent_downloads: number;
+}
+
+/** Alias matching the helper's own naming. */
+export type HelperSettings = Settings;
+
+export interface PickFolderResponse {
+  download_dir: string;
+}
+
+export interface UpdateStatus {
+  current_version: string;
+  latest_version: string | null;
+  update_available: boolean;
+  status: string;
+  message: string;
+}

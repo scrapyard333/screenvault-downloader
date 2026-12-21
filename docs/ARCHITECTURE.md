@@ -8,16 +8,16 @@ downloading service.
 ### Web interface (`apps/web`)
 
 - Next.js, React, TypeScript and Tailwind CSS
-- Deployed to Vercel
+- Runs locally with the helper, or deployed to Vercel
 - Provides the premium interface, quality choices, queue and history views
 - Does not download or store video files on Vercel
 
 ### Local helper (`apps/helper`)
 
 - Python and FastAPI
-- Installed and run only on Kian's other laptop
+- Installed and run on Kian's own device
 - Binds to `127.0.0.1` by default
-- Will use `yt-dlp` for analysis/downloading and FFmpeg for merging/converting
+- Uses `yt-dlp` for analysis/downloading and FFmpeg for merging/converting
 - Saves files directly to the folder Kian chooses on that laptop
 
 ### Shared contracts (`packages/contracts`)
@@ -30,7 +30,7 @@ resolutions, quality modes, media options, queue states and helper status.
 Large high-resolution files are a poor fit for serverless functions because of
 execution time, temporary storage, bandwidth and datacentre-IP blocking. A
 public endpoint would also create abuse, copyright and account-risk problems.
-Keeping the work on Kian's other laptop is faster, free and private.
+Keeping the work on Kian's own device is faster, free and private.
 
 ## Quality strategy
 
