@@ -12,27 +12,34 @@ import {
   Sun,
 } from "lucide-react";
 import {
+  ABBAS_BUDDY_VERSION,
   RESOLUTION_OPTIONS,
-  SCREENVAULT_VERSION,
   type HelperStatus,
   type QualityMode,
   type ResolutionHeight,
   type Settings,
   type UpdateStatus,
 } from "@screenvault/contracts";
-import { PairingCard, type HelperConnection } from "@/components/pairing-card";
+import type { HelperConnection } from "@/components/pairing-card";
 
 export type ThemePreference = "light" | "dark" | "system";
 
 export interface SettingsViewProps {
   paired: boolean;
+  /** Connection token (empty when not connected). */
+  token: string;
+  /** Friendly name this device connected as. */
+  deviceName?: string;
+  /** Called after this device revokes itself: clear the connection. */
+  onCurrentDeviceRevoked: () => void;
   connection: HelperConnection;
   helperStatus: HelperStatus | null;
-  pairingCode: string;
-  pairingBusy: boolean;
-  onCodeChange: (code: string) => void;
-  onPair: () => void;
-  onUnpair: () => void;
+  /** Kept for compatibility; not shown in the laptop experience. */
+  advancedCode: string;
+  advancedBusy: boolean;
+  onAdvancedCodeChange: (code: string) => void;
+  onConnectWithCode: () => void;
+  onDisconnect: () => void;
   onRecheck: () => void;
   settings: Settings | null;
   settingsLoading: boolean;
@@ -46,6 +53,9 @@ export interface SettingsViewProps {
   updates: UpdateStatus | null;
   checkingUpdates: boolean;
   onCheckUpdates: () => void;
+  updatingEngine: boolean;
+  engineMessage: string;
+  onUpdateEngine: () => void;
 }
 
 const THEME_OPTIONS: Array<{ value: ThemePreference; label: string; detail: string; icon: typeof Sun }> = [
@@ -75,6 +85,9 @@ export function SettingsView(props: SettingsViewProps) {
     updates,
     checkingUpdates,
     onCheckUpdates,
+    updatingEngine,
+    engineMessage,
+    onUpdateEngine,
   } = props;
 
   return (
@@ -84,14 +97,14 @@ export function SettingsView(props: SettingsViewProps) {
         Make it yours
       </h2>
       <p className="sv-muted mt-3 text-lg leading-8">
-        Choose where files are saved and the quality ScreenVault picks for you. Appearance is
-        saved in this browser; the rest is saved in the helper.
+        Choose where files are saved and the quality Abbas Buddy picks for you. Appearance is
+        saved on this device; the rest is saved on your laptop.
       </p>
 
       <div className="sv-card mt-7 p-5 sm:p-7">
         <h3 className="text-xl font-black">Appearance</h3>
         <p className="sv-muted mt-1 text-sm leading-6">
-          Light, dark, or follow this device. Your choice is remembered on this browser.
+          Light, dark, or follow this device. Your choice is remembered on this device.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Appearance">
           {THEME_OPTIONS.map((option) => (
@@ -111,37 +124,24 @@ export function SettingsView(props: SettingsViewProps) {
         </div>
       </div>
 
-      <div className="sv-card mt-6 p-5 sm:p-7">
-        <PairingCard
-          idPrefix="settings"
-          connection={props.connection}
-          helperStatus={props.helperStatus}
-          paired={paired}
-          pairingCode={props.pairingCode}
-          pairingBusy={props.pairingBusy}
-          onCodeChange={props.onCodeChange}
-          onPair={props.onPair}
-          onUnpair={props.onUnpair}
-          onRecheck={props.onRecheck}
-        />
-      </div>
 
       <div className="sv-card mt-6 p-5 sm:p-7">
         <h3 className="text-xl font-black">Downloads</h3>
         {!paired ? (
           <p className="sv-alert sv-alert-warning mt-4">
-            Pair with the helper above first — then you can change the download folder and default
-            quality here.
+            Abbas Buddy is not started yet. Double-click the Abbas Buddy icon on your
+            desktop; this page then connects by itself and you can change the download
+            folder and default quality here.
           </p>
         ) : settingsLoading && !settings ? (
           <p className="sv-muted mt-4 flex items-center gap-2 font-semibold" role="status">
             <LoaderCircle className="size-5 animate-spin" aria-hidden /> Loading your settings
-            from the helper…
+            from your laptop…
           </p>
         ) : !settings ? (
           <p className="sv-alert sv-alert-warning mt-4">
-            Settings could not be loaded from the helper. Make sure it is still running, then press
-            “Check again” above.
+            Settings could not be loaded. Make sure Abbas Buddy is still running on your
+            laptop, then press Refresh above.
           </p>
         ) : (
           <form
@@ -153,7 +153,7 @@ export function SettingsView(props: SettingsViewProps) {
           >
             <div>
               <label htmlFor="download-dir" className="text-sm font-black">
-                Folder where files are saved (on your other laptop)
+                Folder where files are saved (on your laptop)
               </label>
               <div className="mt-2 flex flex-col gap-3 sm:flex-row">
                 <input
@@ -161,7 +161,7 @@ export function SettingsView(props: SettingsViewProps) {
                   type="text"
                   value={settings.download_dir}
                   onChange={(event) => onSettingsChange({ download_dir: event.target.value })}
-                  placeholder="For example C:\Users\Kian\Videos\ScreenVault"
+                  placeholder="For example C:\Users\Kian\Videos\Abbas Buddy"
                   className="sv-input min-w-0 flex-1"
                 />
                 <button
@@ -179,7 +179,7 @@ export function SettingsView(props: SettingsViewProps) {
                 </button>
               </div>
               <p className="sv-faint mt-2 text-sm leading-6">
-                “Pick folder” opens a folder window on your other laptop. You can also type or
+                “Pick folder” opens a folder window on your laptop. You can also type or
                 paste the folder path yourself.
               </p>
             </div>
@@ -296,10 +296,10 @@ export function SettingsView(props: SettingsViewProps) {
         <dl className="mt-4 space-y-3 text-sm">
           <div className="sv-inset flex justify-between gap-4 p-4">
             <dt className="sv-muted">This web page</dt>
-            <dd className="font-black">v{SCREENVAULT_VERSION}</dd>
+            <dd className="font-black">v{ABBAS_BUDDY_VERSION}</dd>
           </div>
           <div className="sv-inset flex justify-between gap-4 p-4">
-            <dt className="sv-muted">Helper on your other laptop</dt>
+            <dt className="sv-muted">Abbas Buddy engine on your laptop</dt>
             <dd className="font-black">
               {props.helperStatus ? `v${props.helperStatus.version}` : "Not connected"}
             </dd>
@@ -314,6 +314,20 @@ export function SettingsView(props: SettingsViewProps) {
           <RefreshCw className={`size-4 ${checkingUpdates ? "animate-spin" : ""}`} aria-hidden />
           {checkingUpdates ? "Checking…" : "Check for updates"}
         </button>
+        <button
+          type="button"
+          className="sv-btn sv-btn-ghost ml-2"
+          onClick={onUpdateEngine}
+          disabled={updatingEngine}
+        >
+          {updatingEngine ? "Updating engine…" : "Update download engine"}
+        </button>
+        <p className="sv-muted mt-2 text-sm">
+          If YouTube ever refuses a download, update the engine here — no other setup needed.
+        </p>
+        {engineMessage && (
+          <p className="sv-alert sv-alert-success mt-4" role="status">{engineMessage}</p>
+        )}
         {updates && (
           <div
             className={`sv-alert mt-4 ${updates.update_available ? "sv-alert-info" : "sv-alert-success"}`}
@@ -332,6 +346,8 @@ export function SettingsView(props: SettingsViewProps) {
           </div>
         )}
       </div>
+
     </section>
   );
 }
+

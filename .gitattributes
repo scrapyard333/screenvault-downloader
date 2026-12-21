@@ -1,0 +1,8 @@
+# Windows scripts MUST keep CRLF line endings. cmd.exe mangles batch
+# files with LF-only endings into fragments like "'bas' is not
+# recognized" - that bug broke the launcher on Windows 10.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.vbs text eol=crlf
+*.sh text eol=lf

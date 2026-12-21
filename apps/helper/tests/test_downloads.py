@@ -394,23 +394,22 @@ def test_updates_unavailable_is_honest(isolated, monkeypatch):
 
     monkeypatch.setattr(downloads, "fetch_latest_release", boom)
     payload = client.get("/updates", headers=isolated["headers"]).json()
-    assert payload["current_version"] == "1.0.0"
+    assert payload["current_version"] == "1.5.0"
     assert payload["latest_version"] is None
     assert payload["update_available"] is False
     assert payload["status"] == "unavailable"
 
 
 def test_updates_available(isolated, monkeypatch):
-    monkeypatch.setattr(downloads, "fetch_latest_release", lambda: "1.1.0")
+    monkeypatch.setattr(downloads, "fetch_latest_release", lambda: "1.5.1")
     payload = client.get("/updates", headers=isolated["headers"]).json()
     assert payload["status"] == "ok"
-    assert payload["latest_version"] == "1.1.0"
+    assert payload["latest_version"] == "1.5.1"
     assert payload["update_available"] is True
 
 
 def test_landing_page_never_shows_code(isolated):
     response = client.get("/")
     assert response.status_code == 200
-    assert "ScreenVault Helper is running" in response.text
-    assert "http://localhost:3000" in response.text
+    assert "Abbas Buddy Helper is running" in response.text
     assert "123456" not in response.text

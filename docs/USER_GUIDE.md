@@ -1,57 +1,53 @@
-# ScreenVault user guide
+# Abbas Buddy - simple user guide (laptop)
 
-ScreenVault saves videos you own or have permission to save, directly onto
-your own device. It is private: only your browser and the helper on your
-device are involved.
+Abbas Buddy is your personal downloader on this laptop. It works by
+itself: no phone, no QR code, no connecting anything together.
 
-## The four simple steps
+## Open Abbas Buddy
 
-### 1. Start ScreenVault
+Double-click the **Abbas Buddy** icon on your desktop.
 
-- Windows: double-click the **ScreenVault** desktop shortcut.
-- Mac/Linux: run `./scripts/start-screenvault.sh`.
+That is all. No terminal opens. Your browser opens Abbas Buddy
+directly, already connected - there is no code to type.
 
-Two things start: the **helper** (does the downloading on your device) and
-the **screen** (the page you use). Keep the helper window open while you use
-ScreenVault.
+If Abbas Buddy is already running, double-clicking just opens the
+browser again. Nothing duplicates, nothing conflicts.
 
-### 2. Connect (pair) once
+## Download a video
 
-The helper window shows a **6-digit code**. Type it into ScreenVault and click
-**Pair**. The code works once and expires after 10 minutes. Restart the
-helper if you need a new code. After pairing, this browser remembers the
-connection.
+1. **Paste a link** - a YouTube video or playlist link.
+2. **Choose quality** - 1080p with **TV-compatible MP4** is recommended
+   (Full HD that plays on TVs, LCDs and older Dell screens). 720p makes
+   a smaller file. Maximum quality and audio-only are also there.
+3. Tick the permission box and press **Download**.
 
-### 3. Paste a link and choose quality
+Watch progress in the **Queue**. Finished files are in
+`Downloads\Abbas Buddy` (changeable in Settings), and **History**
+remembers everything. Use **Open file** / **Open folder** on a finished
+download.
 
-Paste a YouTube video or playlist link and click **Analyse link**. You will
-see the title, picture and the real quality choices for that video.
+You can close the browser tab while downloads run. Double-click the
+Abbas Buddy icon later to see the queue again.
 
-- **TV-compatible MP4** — best choice for a TV, LCD or older Dell screen.
-- **Maximum quality** — the highest picture available; some older TVs cannot
-  play these files.
-- **Audio only** — saves sound as an M4A file.
-- Resolution such as **1080p** or **720p** is the maximum height. If the
-  video was uploaded smaller, ScreenVault shows what really exists.
-- Tick subtitles or thumbnail if you want them saved with the video.
+## Stop Abbas Buddy
 
-For several videos, paste one link per line in the batch box. For a playlist,
-tick the videos you want.
+Start Menu > **Abbas Buddy** > **Stop Abbas Buddy**. No terminal.
 
-### 4. Download
+You do not need to stop it normally; it runs quietly in the background
+and uses almost nothing when idle.
 
-Tick the permission box, then click **Download**. The Queue shows progress,
-speed and time left. You can pause, resume, cancel or retry. When it finishes,
-use **Open file** to play it or **Open folder** to see where it is.
+## Settings worth knowing
 
-Files go to **Downloads → ScreenVault** unless you change the folder in
-Settings.
+- **Download folder**: where files are saved.
+- **Default quality**: the resolution/mode picked for you each time.
+- **Downloads at the same time**: 1-3; 2 is a good balance.
+- **Appearance**: light, dark, or match Windows.
 
-## Good to know
+## Please remember
 
-- If ScreenVault says a video is already downloaded, it is protecting you from
-  duplicates. Choose **Download again anyway** only if you really want a copy.
-- Pausing keeps the partial file, so resuming continues instead of restarting.
-- History remembers finished and failed downloads on this device.
-- ScreenVault cannot save private videos, paid content you cannot access, or
-  anything protected by DRM.
+- Only save videos you own or have permission to download, for your own
+  personal use.
+- Keep the Abbas Buddy folder where it is; the desktop icon points to
+  it. Do not delete or move it.
+- Mobile will be its own separate Abbas Buddy app later. This laptop
+  version needs no phone at all.

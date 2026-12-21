@@ -13,8 +13,9 @@ def test_health_is_local_only(monkeypatch, tmp_path) -> None:
     payload = response.json()
     assert payload["status"] == "ok"
     assert payload["service"] == "screenvault-helper"
-    assert payload["version"] == "1.0.0"
+    assert payload["version"] == "1.5.0"
     assert payload["localOnly"] is True
+    assert payload["simpleMode"] is True
     assert payload["paired"] is False
     assert "token" not in payload
 
@@ -41,4 +42,4 @@ def test_private_network_preflight_is_allowed() -> None:
     )
     assert response.status_code == 200
     assert response.headers["access-control-allow-private-network"] == "true"
-    assert main.__version__ == "1.0.0"
+    assert main.__version__ == "1.5.0"

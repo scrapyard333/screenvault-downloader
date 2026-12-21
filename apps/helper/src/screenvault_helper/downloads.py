@@ -1,8 +1,9 @@
-"""Step 5 download engine: jobs, settings, persistence and updates.
+"""Abbas Buddy download engine: jobs, settings, persistence and updates.
 
-Private, personal use only. Everything here runs on Kian's own laptop:
-jobs and settings persist to ``~/.screenvault/downloads-state.json``
-(override with ``SCREENVAULT_DOWNLOADS_STATE_FILE``) and files are written
+Private, personal use only. The laptop is the engine; a paired phone is
+a controller on the same Wi-Fi. Jobs/settings persist to
+``~/.abbas-buddy/downloads-state.json`` (migrated from ``~/.screenvault``;
+override with ``ABBAS_BUDDY_DOWNLOADS_STATE_FILE``) and files are written
 only inside the configured download folder.
 """
 
@@ -10,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -21,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
 from fastapi import HTTPException
@@ -64,9 +66,9 @@ def validate_youtube_url(url: str) -> str:
 def _friendly_extract_error(exc: Exception) -> str:
     message = str(exc).lower()
     if "private" in message:
-        return "This video is private, so ScreenVault cannot analyse it."
+        return "This video is private, so Abbas Buddy cannot analyse it."
     if "sign in" in message or "age" in message or "restricted" in message:
-        return "YouTube requires sign-in or age verification for this video, so it cannot be analysed here."
+        return "Preview could not load, but you can still download."
     if "copyright" in message or "blocked" in message or "not available in your country" in message:
         return "This video is blocked or unavailable in your region."
     if "unavailable" in message or "removed" in message or "does not exist" in message:
@@ -86,13 +88,13 @@ def friendly_download_error(exc: Exception) -> str:
     if "no space" in message or "disk full" in message or "errno 28" in message:
         return "Your disk is full. Free some space, then press Retry."
     if "permission" in message or "errno 13" in message or "access is denied" in message:
-        return "ScreenVault cannot write to the download folder. Choose another folder in Settings."
+        return "Abbas Buddy cannot write to the download folder. Choose another folder in Settings."
     if "requested format is not available" in message or "format is not available" in message:
-        return "That quality is not available for this video. Analyse the link again and pick another quality."
+        return "That quality is not available for this video. Try again and Abbas Buddy will use the best available quality."
     if "private" in message:
         return "This video is private, so it cannot be downloaded."
     if "sign in" in message or "age" in message or "restricted" in message:
-        return "YouTube requires sign-in or age verification for this video, so it cannot be downloaded here."
+        return "YouTube would not allow this video after trying every way. It may need an account with access to it."
     if "copyright" in message or "blocked" in message or "not available in your country" in message:
         return "This video is blocked or unavailable in your region."
     if "unavailable" in message or "removed" in message or "does not exist" in message:
@@ -116,7 +118,7 @@ class _PauseRequested(Exception):
 
 def default_settings() -> dict[str, Any]:
     return {
-        "download_dir": str(Path.home() / "Downloads" / "ScreenVault"),
+        "download_dir": str(Path.home() / "Downloads" / "Abbas Buddy"),
         "default_max_height": 1080,
         "quality_mode": "tv-mp4",
         "include_subtitles": True,
@@ -125,16 +127,256 @@ def default_settings() -> dict[str, Any]:
     }
 
 
+
+# -- download engine reliability (v1.3.1) ----------------------------------
+# YouTube now requires a JavaScript runtime (Deno preferred, Node named
+# explicitly) plus the yt-dlp-ejs challenge solver, and many formats need a
+# PO token. All of that is set up invisibly by the installer; the user only
+# pastes a link and presses Download.
+
+def find_js_runtimes() -> dict[str, dict[str, str]]:
+    """Locate Deno/Node so yt-dlp can solve YouTube's JS challenges."""
+    runtimes: dict[str, dict[str, str]] = {}
+    candidates = {
+        "deno": [shutil.which("deno"), str(Path.home() / ".deno" / "bin" / "deno.exe"),
+                 str(Path.home() / ".deno" / "bin" / "deno")],
+        "node": [shutil.which("node"),
+                 str(Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "nodejs" / "node.exe")],
+    }
+    for name, paths in candidates.items():
+        for path in paths:
+            if path and Path(path).exists():
+                runtimes[name] = {"path": str(path)}
+                break
+    return runtimes
+
+
+def bgutil_server_home() -> Path | None:
+    """PO-token provider script folder prepared by the installer, if present."""
+    home = Path.home() / ".abbas-buddy" / "bgutil-ytdlp-pot-provider" / "server"
+    if (home / "build" / "generate_once.js").exists() or (home / "src" / "generate_once.ts").exists():
+        return home
+    return None
+
+
+def common_engine_options() -> dict[str, Any]:
+    """Options shared by analysis and download so formats always match."""
+    options: dict[str, Any] = {
+        "js_runtimes": find_js_runtimes(),
+        "remote_components": ["ejs:npm"],
+        "socket_timeout": 30,
+        "retries": 5,
+        "fragment_retries": 5,
+        "extractor_retries": 3,
+    }
+    extractor_args: dict[str, dict[str, list[str]]] = {}
+    pot_home = bgutil_server_home()
+    if pot_home is not None:
+        extractor_args["youtubepot-bgutilscript"] = {"server_home": [str(pot_home)]}
+    if extractor_args:
+        options["extractor_args"] = extractor_args
+    return options
+
+
+# One job, several invisible strategies. The user sees "Trying another
+# way..." and never touches a setting.
+DOWNLOAD_STRATEGIES: list[dict[str, Any]] = [
+    {"name": "default", "player_client": None, "impersonate": False, "format_level": 0},
+    {"name": "impersonate", "player_client": None, "impersonate": True, "format_level": 0},
+    {"name": "tv-clients", "player_client": ["tv", "android_vr"], "impersonate": False, "format_level": 1},
+    {"name": "mobile-clients", "player_client": ["mweb", "web_safari"], "impersonate": True, "format_level": 1},
+    {"name": "embedded-clients", "player_client": ["web_embedded", "android", "ios"], "impersonate": True, "format_level": 1},
+    {"name": "any-format", "player_client": None, "impersonate": True, "format_level": 2},
+    {"name": "safe-720p", "player_client": ["tv", "android_vr", "mweb"], "impersonate": False, "format_level": 3},
+]
+
+
+def available_browsers() -> list[str]:
+    """Browsers installed on this laptop whose own YouTube session can be
+    reused invisibly (yt-dlp cookiesfrombrowser). No password is asked or
+    stored by Abbas Buddy; locked/unreadable profiles are skipped silently
+    by the strategy ladder."""
+    home = Path.home()
+    local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData" / "Local")
+    roaming = Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming")
+    candidates = {
+        "chrome": [local / "Google" / "Chrome" / "User Data",
+                   home / ".config" / "google-chrome",
+                   home / "Library" / "Application Support" / "Google" / "Chrome"],
+        "edge": [local / "Microsoft" / "Edge" / "User Data",
+                 home / ".config" / "microsoft-edge",
+                 home / "Library" / "Application Support" / "Microsoft Edge"],
+        "firefox": [roaming / "Mozilla" / "Firefox" / "Profiles",
+                    home / ".mozilla" / "firefox",
+                    home / "Library" / "Application Support" / "Firefox" / "Profiles"],
+        "brave": [local / "BraveSoftware" / "Brave-Browser" / "User Data",
+                  home / ".config" / "BraveSoftware" / "Brave-Browser",
+                  home / "Library" / "Application Support" / "BraveSoftware" / "Brave-Browser"],
+    }
+    return [name for name, paths in candidates.items()
+            if any(path.exists() for path in paths)]
+
+
+def all_strategies() -> list[dict[str, Any]]:
+    """Anonymous strategies first, then the user's own browser session."""
+    strategies = [dict(item) for item in DOWNLOAD_STRATEGIES]
+    for browser in available_browsers():
+        strategies.append({"name": f"browser-{browser}", "player_client": None,
+                           "impersonate": True, "format_level": 1,
+                           "cookiesfrombrowser": browser})
+        strategies.append({"name": f"browser-{browser}-tv",
+                           "player_client": ["tv", "android_vr", "mweb"],
+                           "impersonate": False, "format_level": 2,
+                           "cookiesfrombrowser": browser})
+    return strategies
+
+
+_HARD_UNAVAILABLE = ("private video", "this video is private", "copyright",
+                     "not available in your country", "blocked in your country",
+                     "video unavailable", "has been removed", "does not exist",
+                     "no longer available")
+_NON_RETRYABLE = _HARD_UNAVAILABLE + ("no space", "disk full", "errno 28",
+                  "permission", "errno 13", "access is denied", "ffmpeg", "ffprobe")
+
+
+def is_hard_unavailable(exc: Exception) -> bool:
+    message = str(exc).lower()
+    if "sign in" in message or "not a bot" in message:
+        return False
+    return any(word in message for word in _HARD_UNAVAILABLE)
+
+
+def is_retryable_download_error(exc: Exception) -> bool:
+    message = str(exc).lower()
+    if any(word in message for word in _NON_RETRYABLE):
+        return False
+    return any(word in message for word in (
+        "403", "429", "forbidden", "not a bot", "format is not available",
+        "requested format", "no video formats", "sabr", "po token", "pot",
+        "sign in", "age", "restricted", "login", "cookies", "dpapi",
+        "timed out", "timeout", "connection", "network",
+        "subtitle", "thumbnail", "unable to download", "http error",
+    )) or True  # unknown errors also get the full ladder before failing
+
+
+class _JobLogger:
+    """yt-dlp logger writing a detailed per-job log for diagnosis."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+
+    def _write(self, level: str, message: str) -> None:
+        try:
+            with self.path.open("a", encoding="utf-8") as handle:
+                handle.write(f"[{_now()}] {level}: {message}\n")
+        except OSError:
+            pass
+
+    def debug(self, message: str) -> None:
+        self._write("debug", message)
+
+    def info(self, message: str) -> None:
+        self._write("info", message)
+
+    def warning(self, message: str) -> None:
+        self._write("warning", message)
+
+    def error(self, message: str) -> None:
+        self._write("error", message)
+
+
+def job_log_path(job_id: str) -> Path:
+    return Path.home() / ".abbas-buddy" / "logs" / f"job-{job_id}.log"
+
+
+def update_download_engine() -> dict[str, Any]:
+    """Upgrade yt-dlp + solver + PO-token plugin in place. One button."""
+    result = subprocess.run(
+        [sys.executable, "-m", "pip", "install", "-U",
+         "yt-dlp[default,curl-cffi]", "bgutil-ytdlp-pot-provider"],
+        capture_output=True, text=True, timeout=600,
+    )
+    if result.returncode != 0:
+        raise HTTPException(status_code=502, detail=(
+            "The download engine could not be updated. Check your internet, then try again."))
+    version = subprocess.run(
+        [sys.executable, "-c", "import yt_dlp; print(yt_dlp.version.__version__)"],
+        capture_output=True, text=True, timeout=60,
+    ).stdout.strip()
+    return {"updated": True, "engine_version": version or None,
+            "message": "Download engine updated. Restart Abbas Buddy (Stop, then double-click the icon) to use it."}
+
+def apply_strategy(options: dict[str, Any], strategy: dict[str, Any]) -> dict[str, Any]:
+    options = dict(options)
+    if strategy.get("impersonate"):
+        try:
+            from yt_dlp.networking.impersonate import ImpersonateTarget
+            options["impersonate"] = ImpersonateTarget.from_str("chrome")
+        except Exception:
+            pass
+    if strategy.get("player_client"):
+        args = dict(options.get("extractor_args") or {})
+        args["youtube"] = {"player_client": list(strategy["player_client"])}
+        options["extractor_args"] = args
+    if strategy.get("cookiesfrombrowser"):
+        options["cookiesfrombrowser"] = (str(strategy["cookiesfrombrowser"]),)
+    return options
+
+
+def extract_with_strategies(url: str, base_options: dict[str, Any]) -> dict[str, Any]:
+    """Try every invisible strategy; only hard-unavailable fails fast."""
+    last_exc: Exception | None = None
+    for strategy in all_strategies():
+        try:
+            with yt_dlp.YoutubeDL(apply_strategy(base_options, strategy)) as ydl:
+                info = ydl.extract_info(url, download=False)
+            if info:
+                return info
+            last_exc = DownloadError("YouTube returned no information")
+        except Exception as exc:  # cookie/DPAPI/locked-profile errors included
+            last_exc = exc
+            if is_hard_unavailable(exc):
+                break
+    raise HTTPException(status_code=422,
+                        detail=_friendly_extract_error(last_exc or Exception())) from None
+
+
+def video_id_from_url(url: str) -> str | None:
+    parsed = urlparse(url)
+    if (parsed.hostname or "").endswith("youtu.be"):
+        return parsed.path.strip("/").split("/")[0] or None
+    values = parse_qs(parsed.query).get("v")
+    if values:
+        return values[0]
+    parts = [part for part in parsed.path.split("/") if part]
+    if len(parts) >= 2 and parts[0] in {"shorts", "live", "embed"}:
+        return parts[1]
+    return None
+
+
 def build_ydl_options(
     job: dict[str, Any],
     settings: dict[str, Any],
     progress_hook: Callable[[dict[str, Any]], None],
     postprocessor_hook: Callable[[dict[str, Any]], None] | None = None,
+    strategy: dict[str, Any] | None = None,
+    logger: Any | None = None,
+    strip_extras: bool = False,
 ) -> dict[str, Any]:
     """Build yt-dlp options for a job. Pure, so format strings are unit-tested."""
     height = int(job["max_height"])
     mode = job["quality_mode"]
+    strategy = strategy or DOWNLOAD_STRATEGIES[0]
+    level = int(strategy.get("format_level") or 0)
     format_id = (job.get("format_id") or "").strip() or None
+    if level >= 1:
+        format_id = None  # exact format refused; fall back to quality chain
+    if level >= 3:
+        height = min(height, 720)
     download_dir = Path(settings["download_dir"]).expanduser()
 
     if mode == "audio-only":
@@ -142,48 +384,57 @@ def build_ydl_options(
     elif format_id:
         # The chosen format may already contain audio; fall back to it alone.
         format_selector = f"{format_id}+bestaudio/{format_id}"
-    elif mode == "tv-mp4":
+    elif mode == "tv-mp4" and level == 0:
         format_selector = (
             f"bestvideo[height<={height}][vcodec^=avc1]+bestaudio[acodec^=mp4a]"
             f"/best[height<={height}][ext=mp4]/best[height<={height}]"
         )
-    else:  # maximum
+    elif mode == "maximum" and level == 0:
         format_selector = f"bestvideo[height<={height}]+bestaudio/best[height<={height}]"
+    elif level <= 1:
+        format_selector = (
+            f"bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]"
+            f"/best[height<={height}][ext=mp4]/best[height<={height}]"
+        )
+    else:
+        format_selector = f"bestvideo[height<={height}]+bestaudio/best[height<={height}]/best"
 
     postprocessors: list[dict[str, Any]] = []
     if mode == "audio-only":
         postprocessors.append(
             {"key": "FFmpegExtractAudio", "preferredcodec": "m4a", "preferredquality": "0"}
         )
-    if job.get("include_subtitles") and mode != "audio-only":
+    if job.get("include_subtitles") and mode != "audio-only" and not strip_extras:
         postprocessors.append({"key": "FFmpegEmbedSubtitle", "already_have_subtitle": False})
-    if job.get("include_thumbnail"):
+    if job.get("include_thumbnail") and not strip_extras:
         postprocessors.append({"key": "EmbedThumbnail", "already_have_thumbnail": False})
     postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
 
     options: dict[str, Any] = {
+        **common_engine_options(),
         "format": format_selector,
         "outtmpl": str(download_dir / "%(title).180B [%(id)s].%(ext)s"),
         "continuedl": True,
         "nooverwrites": True,
         "restrictfilenames": True,
         "windowsfilenames": True,
-        "quiet": True,
-        "no_warnings": True,
+        "quiet": logger is None,
+        "no_warnings": logger is None,
+        "verbose": logger is not None,
         "noprogress": True,
-        "socket_timeout": 30,
-        "retries": 3,
-        "fragment_retries": 3,
         "progress_hooks": [progress_hook],
         "postprocessors": postprocessors,
     }
     if postprocessor_hook is not None:
         options["postprocessor_hooks"] = [postprocessor_hook]
+    if logger is not None:
+        options["logger"] = logger
+    options = apply_strategy(options, strategy)
     if mode == "tv-mp4":
         options["merge_output_format"] = "mp4"
     elif mode == "maximum":
         options["merge_output_format"] = "mkv"
-    if job.get("include_subtitles") and mode != "audio-only":
+    if job.get("include_subtitles") and mode != "audio-only" and not strip_extras:
         options.update(
             {
                 "writesubtitles": True,
@@ -192,7 +443,7 @@ def build_ydl_options(
                 "subtitlesformat": "srt/best",
             }
         )
-    if job.get("include_thumbnail"):
+    if job.get("include_thumbnail") and not strip_extras:
         options["writethumbnail"] = True
     return options
 
@@ -200,6 +451,7 @@ def build_ydl_options(
 def extract_metadata(url: str) -> dict[str, Any]:
     """Synchronous pre-extract so a job knows its video id/title up front."""
     options = {
+        **common_engine_options(),
         "quiet": True,
         "no_warnings": True,
         "skip_download": True,
@@ -208,13 +460,7 @@ def extract_metadata(url: str) -> dict[str, Any]:
         "socket_timeout": 20,
         "noplaylist": True,
     }
-    try:
-        with yt_dlp.YoutubeDL(options) as ydl:
-            info = ydl.extract_info(url, download=False)
-    except (DownloadError, ExtractorError) as exc:
-        raise HTTPException(status_code=422, detail=_friendly_extract_error(exc)) from None
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail=_friendly_extract_error(exc)) from None
+    info = extract_with_strategies(url, options)
     if not info or not info.get("id"):
         raise HTTPException(status_code=422, detail="YouTube returned no information for this link.")
     if info.get("_type") == "playlist" or isinstance(info.get("entries"), list):
@@ -226,10 +472,21 @@ def extract_metadata(url: str) -> dict[str, Any]:
 
 
 def _downloads_state_file() -> Path:
-    override = os.getenv("SCREENVAULT_DOWNLOADS_STATE_FILE")
+    override = os.getenv("ABBAS_BUDDY_DOWNLOADS_STATE_FILE") or os.getenv(
+        "SCREENVAULT_DOWNLOADS_STATE_FILE"
+    )
     if override:
         return Path(override).expanduser()
-    return Path.home() / ".screenvault" / "downloads-state.json"
+    new_path = Path.home() / ".abbas-buddy" / "downloads-state.json"
+    legacy_path = Path.home() / ".screenvault" / "downloads-state.json"
+    if not new_path.exists() and legacy_path.exists():
+        try:
+            new_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(legacy_path, new_path)
+            new_path.chmod(0o600)
+        except OSError:
+            pass
+    return new_path
 
 
 class JobManager:
@@ -237,7 +494,7 @@ class JobManager:
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
-        self._executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="screenvault-dl")
+        self._executor = ThreadPoolExecutor(max_workers=3, thread_name_prefix="abbas-buddy-dl")
         self._loaded_path: Path | None = None
         self._settings: dict[str, Any] = default_settings()
         self._jobs: dict[str, dict[str, Any]] = {}
@@ -360,7 +617,16 @@ class JobManager:
         include_subtitles = request.get("include_subtitles")
         include_thumbnail = request.get("include_thumbnail")
 
-        info = extract_metadata(url)
+        try:
+            info = extract_metadata(url)
+        except HTTPException as exc:
+            detail = str(exc.detail).lower()
+            if any(word in detail for word in ("playlist", "private", "unavailable", "removed", "blocked")):
+                raise
+            # Preview/metadata must never block a download: queue it anyway
+            # and let the download ladder fetch title/details itself.
+            info = {"id": video_id_from_url(url) or uuid.uuid4().hex,
+                    "title": "Your video", "thumbnail": None, "duration": None}
         video_id = str(info["id"])
 
         with self._lock:
@@ -401,6 +667,7 @@ class JobManager:
                 "output_path": None,
                 "output_filename": None,
                 "error": None,
+                "status_message": None,
                 "duplicate": existing is not None,
                 "created_at": now,
                 "updated_at": now,
@@ -574,12 +841,47 @@ class JobManager:
                     if current is not None and current["state"] not in ("complete",):
                         self._update_locked(current, state="merging")
 
-        options = build_ydl_options(snapshot, settings, progress_hook, postprocessor_hook)
+        logger = _JobLogger(job_log_path(job_id))
+        output_path = None
+        last_exc: Exception | None = None
+        strip_extras = False
         try:
             Path(settings["download_dir"]).expanduser().mkdir(parents=True, exist_ok=True)
-            with yt_dlp.YoutubeDL(options) as ydl:
-                info = ydl.extract_info(snapshot["url"], download=True)
-                output_path = self._output_path(ydl, info, snapshot, settings)
+            strategies = all_strategies()
+            for attempt, strategy in enumerate(strategies):
+                if events["cancel"].is_set():
+                    raise DownloadCancelled("Cancelled by user")
+                if events["pause"].is_set():
+                    raise _PauseRequested()
+                if attempt > 0:
+                    with self._lock:
+                        current = self._jobs.get(job_id)
+                        if current is not None:
+                            self._update_locked(
+                                current, state="downloading",
+                                status_message="YouTube refused that way - trying another way...",
+                                speed_bps=None, eta_seconds=None)
+                    logger.info(f"Strategy {attempt + 1}/{len(strategies)}: {strategy['name']}")
+                options = build_ydl_options(
+                    snapshot, settings, progress_hook, postprocessor_hook,
+                    strategy=strategy, logger=logger, strip_extras=strip_extras)
+                try:
+                    with yt_dlp.YoutubeDL(options) as ydl:
+                        info = ydl.extract_info(snapshot["url"], download=True)
+                        output_path = self._output_path(ydl, info, snapshot, settings)
+                    last_exc = None
+                    break
+                except (_PauseRequested, DownloadCancelled):
+                    raise
+                except Exception as exc:
+                    last_exc = exc
+                    logger.error(f"Strategy {strategy['name']} failed: {exc}")
+                    if any(w in str(exc).lower() for w in ("subtitle", "thumbnail")):
+                        strip_extras = True  # extras must never fail the video
+                    if not is_retryable_download_error(exc):
+                        break
+            if last_exc is not None:
+                raise last_exc
         except _PauseRequested:
             with self._lock:
                 current = self._jobs.get(job_id)
@@ -604,7 +906,7 @@ class JobManager:
                     self._update_locked(current, state="paused", speed_bps=None, eta_seconds=None)
                 else:
                     self._update_locked(
-                        current, state="failed", error=friendly_download_error(exc),
+                        current, state="failed", error=friendly_download_error(exc), status_message=None,
                         speed_bps=None, eta_seconds=None,
                     )
             return
@@ -624,9 +926,14 @@ class JobManager:
                 downloaded_bytes=total or current.get("downloaded_bytes") or 0,
                 speed_bps=None,
                 eta_seconds=None,
+                title=(info.get("title") if isinstance(info, dict) and info.get("title") else current.get("title")),
+                video_id=(str(info.get("id")) if isinstance(info, dict) and info.get("id") else current.get("video_id")),
+                thumbnail=(info.get("thumbnail") if isinstance(info, dict) else current.get("thumbnail")),
+                duration=(info.get("duration") if isinstance(info, dict) else current.get("duration")),
                 output_path=str(output_path) if output_path else None,
                 output_filename=output_path.name if output_path else None,
                 error=None,
+                status_message=None,
                 completed_at=_now(),
             )
 
@@ -676,11 +983,28 @@ def open_job_path(job_id: str, folder: bool) -> dict[str, Any]:
     download_dir = Path(manager.get_settings()["download_dir"]).expanduser().resolve()
     target = Path(job["output_path"]).expanduser().resolve()
     if not target.is_relative_to(download_dir):
-        raise HTTPException(status_code=403, detail="That file is outside the ScreenVault download folder.")
+        raise HTTPException(status_code=403, detail="That file is outside the Abbas Buddy download folder.")
     if not target.exists():
         raise HTTPException(status_code=404, detail="The downloaded file could not be found. It may have been moved.")
     open_path(target.parent if folder else target)
     return {"opened": True}
+
+
+def completed_job_file(job_id: str) -> Path:
+    """Path of a completed download, guarded to the download folder.
+
+    Used by Save to phone. Raises friendly HTTP errors otherwise.
+    """
+    job = manager.get_job(job_id)
+    if job["state"] != "complete" or not job.get("output_path"):
+        raise HTTPException(status_code=409, detail="This download is not complete yet.")
+    download_dir = Path(manager.get_settings()["download_dir"]).expanduser().resolve()
+    target = Path(job["output_path"]).expanduser().resolve()
+    if not target.is_relative_to(download_dir):
+        raise HTTPException(status_code=403, detail="That file is outside the Abbas Buddy download folder.")
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="The downloaded file could not be found. It may have been moved.")
+    return target
 
 
 # -- folder picker (mockable in tests) --------------------------------------
@@ -692,7 +1016,7 @@ def pick_folder_dialog(initial: str) -> str | None:
     root.withdraw()
     root.attributes("-topmost", True)
     try:
-        chosen = filedialog.askdirectory(initialdir=initial, title="Choose the ScreenVault download folder")
+        chosen = filedialog.askdirectory(initialdir=initial, title="Choose the Abbas Buddy download folder")
     finally:
         root.destroy()
     return chosen or None
@@ -702,7 +1026,7 @@ def pick_folder_dialog(initial: str) -> str | None:
 def fetch_latest_release() -> str:
     request = urllib.request.Request(
         f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest",
-        headers={"Accept": "application/vnd.github+json", "User-Agent": "ScreenVault-Helper"},
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "AbbasBuddy-Helper"},
     )
     with urllib.request.urlopen(request, timeout=5) as response:
         payload = json.loads(response.read().decode("utf-8"))
@@ -727,7 +1051,7 @@ def check_updates() -> dict[str, Any]:
         "update_available": False,
         "status": "unavailable",
         "message": (
-            "Update check is unavailable right now. The ScreenVault repository is "
+            "Update check is unavailable right now. The Abbas Buddy repository is "
             "private, so GitHub will not share release information without sign-in. "
             "Your helper keeps working as normal."
         ),
@@ -743,8 +1067,8 @@ def check_updates() -> dict[str, Any]:
         "update_available": available,
         "status": "ok",
         "message": (
-            f"ScreenVault Helper {latest} is available. Ask Muse to update it when you are ready."
+            f"Abbas Buddy {latest} is available. Ask Muse to update it when you are ready."
             if available
-            else "You are using the latest ScreenVault Helper."
+            else "You are using the latest Abbas Buddy."
         ),
     }

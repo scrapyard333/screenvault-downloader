@@ -21,11 +21,66 @@ export type QueueState =
 
 export interface HelperStatus {
   status: "ok";
-  service: "screenvault-helper";
+  /** Internal service identifier (kept from the original project name). */
+  service: string;
+  /** User-facing product name, e.g. "Abbas Buddy" (v1.1.0+). */
+  product?: string;
   version: string;
-  localOnly: true;
+  localOnly: boolean;
   paired: boolean;
   pairingCodeActive: boolean;
+  /** Number of paired devices (v1.1.0+). */
+  deviceCount?: number;
+  /** True when the helper also listens on the home Wi-Fi for phones (v1.1.0+). */
+  mobileMode?: boolean;
+  /** True when Simple Mode auto/QR connect is available (v1.2.0+). */
+  simpleMode?: boolean;
+}
+
+/** A paired device (phone, laptop browser, …) known to the helper. */
+export interface Device {
+  id: string;
+  name: string;
+  created_at: string;
+  last_seen_at: string;
+  /** True for the device making the current request (GET /devices). */
+  current?: boolean;
+}
+
+export interface DevicesResponse {
+  devices: Device[];
+}
+
+export interface DeleteDeviceResponse {
+  deleted: true;
+  id: string;
+}
+
+/** GET /mobile/info — how to open Abbas Buddy on a phone (no auth, no secrets). */
+export interface MobileInfo {
+  product: string;
+  version: string;
+  /** Phone web URLs, e.g. http://192.168.1.20:3000 */
+  lan_urls: string[];
+  helper_urls: string[];
+  /** Legacy (pre-v1.2.0) helpers required a pairing code on the phone. */
+  pairing_required?: boolean;
+  /** True when scanning the QR code connects the phone by itself (v1.2.0+). */
+  simple_mode?: boolean;
+  instructions: string[];
+}
+
+/**
+ * GET /mobile/connect-url (loopback or Bearer only) — the phone link whose
+ * QR code connects the phone by itself. Contains a short-lived secret, so
+ * never log it or put it anywhere public.
+ */
+export interface MobileConnectUrlResponse {
+  /** Plain phone web URL, e.g. http://192.168.1.20:3000 */
+  phone_url: string;
+  /** phone_url plus ?connect=<secret>; opening it connects automatically. */
+  connect_url: string;
+  expires_in_seconds: number;
 }
 
 export interface PairingStatus {
@@ -39,6 +94,22 @@ export interface PairResponse {
   token: string;
   paired: true;
   version: string;
+  /** The device that was just paired (v1.1.0+). */
+  device?: Device;
+}
+
+/**
+ * Simple Mode connect (v1.2.0+): POST /connect/auto (this laptop only) and
+ * POST /connect/qr (secret from the QR code) both return this shape.
+ */
+export interface ConnectResponse {
+  token: string;
+  paired: true;
+  version: string;
+  /** The device that was just connected. */
+  device?: Device;
+  /** How this device connected: silently on the laptop, or via QR scan. */
+  connection: "auto" | "qr";
 }
 
 export interface HelperCapabilities {
@@ -114,8 +185,11 @@ export interface DownloadRequest {
   rightsConfirmed: boolean;
 }
 
-/** Current ScreenVault product version (web + contracts). */
-export const SCREENVAULT_VERSION = "1.0.0";
+/** Current Abbas Buddy product version (web + contracts). */
+export const ABBAS_BUDDY_VERSION = "1.5.0";
+
+/** Backwards-compatible alias (internal name from before the rebrand). */
+export const SCREENVAULT_VERSION = ABBAS_BUDDY_VERSION;
 
 /* ------------------------------------------------------------------ */
 /* Downloads (Steps 5–6)                                               */
@@ -151,6 +225,7 @@ export interface DownloadJob {
   output_path: string | null;
   output_filename: string | null;
   error: string | null;
+  status_message?: string | null;
   duplicate: boolean;
   created_at: string;
   updated_at: string;
@@ -178,6 +253,10 @@ export interface DuplicateDownloadError {
 
 export interface DownloadsResponse {
   jobs: DownloadJob[];
+  /** Pagination fields (v1.1.0+; absent from older helpers). */
+  total?: number;
+  limit?: number;
+  offset?: number;
 }
 
 export type DownloadAction =

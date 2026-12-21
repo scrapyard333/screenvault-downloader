@@ -2,6 +2,7 @@
 
 import {
   CircleAlert,
+  Download,
   FolderOpen,
   LoaderCircle,
   Pause,
@@ -29,6 +30,10 @@ export interface JobCardProps {
   /** Show the "Download again" (force create) action, used in History. */
   showRedownload?: boolean;
   onAction: (job: DownloadJob, action: DownloadAction) => void;
+  /** Save the finished file onto this device ("Save to phone" / "Save a copy"). */
+  onSaveToDevice?: (job: DownloadJob) => void;
+  /** True while this job's file is being fetched for saving. */
+  savingToDevice?: boolean;
   onRemove: (job: DownloadJob) => void;
   onRedownload?: (job: DownloadJob) => void;
 }
@@ -57,6 +62,8 @@ export function JobCard({
   busy,
   showRedownload = false,
   onAction,
+  onSaveToDevice,
+  savingToDevice = false,
   onRemove,
   onRedownload,
 }: JobCardProps) {
@@ -69,6 +76,7 @@ export function JobCard({
   const finishedAt = formatDate(job.completed_at);
   const addedAt = formatDate(job.created_at);
   const isActive = ACTIVE_STATES.has(job.state);
+  // Wording depends on the device, which only the browser knows.
   const title = job.title?.trim() || job.output_filename || "Untitled video";
 
   const barClass =
@@ -156,6 +164,13 @@ export function JobCard({
             <p className="sv-faint mt-2 text-xs font-semibold">Added {addedAt}</p>
           )}
 
+          {job.status_message && job.state === "downloading" && (
+            <p className="sv-alert sv-alert-info mt-3 flex items-start gap-2 !p-3 text-sm" role="status">
+              <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" aria-hidden />
+              <span>{job.status_message}</span>
+            </p>
+          )}
+
           {job.error && (
             <p className="sv-alert sv-alert-danger mt-3 flex items-start gap-2 !p-3 text-sm">
               <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -211,6 +226,23 @@ export function JobCard({
             )}
             {job.state === "complete" && (
               <>
+                {onSaveToDevice && (
+                  <button
+                    type="button"
+                    className="sv-btn-soft"
+                    disabled={busy || savingToDevice}
+                    onClick={() => onSaveToDevice(job)}
+                  >
+                    {savingToDevice ? (
+                      <LoaderCircle className="size-4 animate-spin" aria-hidden />
+                    ) : (
+                      <Download className="size-4" aria-hidden />
+                    )}
+                    {savingToDevice
+                      ? "Saving…"
+                      : "Save a copy"}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="sv-btn-soft"

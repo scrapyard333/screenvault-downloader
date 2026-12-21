@@ -12,7 +12,6 @@ import {
   Captions,
   Check,
   CircleHelp,
-  Clapperboard,
   ClipboardPaste,
   Download,
   FileAudio,
@@ -32,8 +31,8 @@ import {
   Tv,
 } from "lucide-react";
 import {
+  ABBAS_BUDDY_VERSION,
   RESOLUTION_OPTIONS,
-  SCREENVAULT_VERSION,
   type AnalyseResponse,
   type BatchDownloadError,
   type CreateDownloadRequest,
@@ -49,13 +48,20 @@ import {
 import {
   HelperError,
   THEME_KEY,
-  TOKEN_KEY,
+  clearStoredConnection,
+  detectDeviceName,
   friendlyError,
+  getStoredDeviceName,
+  getStoredTheme,
+  getStoredToken,
   helperApi,
+  isLoopbackHost,
+  isMobileDevice,
+  useIsLoopbackHost,
 } from "@/lib/helper";
 import { formatBytes, formatDuration } from "@/lib/format";
 import { JobCard } from "@/components/job-card";
-import { PairingCard, connectionBadge, type HelperConnection } from "@/components/pairing-card";
+import { connectionBadge, type HelperConnection } from "@/components/pairing-card";
 import { SettingsView, type ThemePreference } from "@/components/settings-view";
 import { HelpView } from "@/components/help-view";
 
@@ -115,21 +121,62 @@ export function DownloaderShell() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  /* Helper connection + pairing */
+  /* Connection (laptop standalone: connects by itself) */
   const [connection, setConnection] = useState<HelperConnection>("checking");
-  const [helperStatus, setHelperStatus] = useState<HelperStatus | null>(null);
+  const [engineStatus, setEngineStatus] = useState<HelperStatus | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [needsQrScan, setNeedsQrScan] = useState(false);
+  const [manuallyDisconnected, setManuallyDisconnected] = useState(false);
+  const [autoConnectFailed, setAutoConnectFailed] = useState(false);
+  const isLocalHost = useIsLoopbackHost();
   const storedToken = useSyncExternalStore(
     (onStoreChange) => {
       window.addEventListener("storage", onStoreChange);
       return () => window.removeEventListener("storage", onStoreChange);
     },
-    () => window.localStorage.getItem(TOKEN_KEY) ?? "",
+    () => getStoredToken(),
     () => "",
   );
   const [tokenOverride, setTokenOverride] = useState<string | null>(null);
   const token = tokenOverride ?? storedToken;
-  const [pairingCode, setPairingCode] = useState("");
-  const [pairingBusy, setPairingBusy] = useState(false);
+  const storedDeviceName = useSyncExternalStore(
+    (onStoreChange) => {
+      window.addEventListener("storage", onStoreChange);
+      return () => window.removeEventListener("storage", onStoreChange);
+    },
+    () => getStoredDeviceName(),
+    () => "",
+  );
+  const [deviceNameOverride, setDeviceNameOverride] = useState<string | null>(null);
+  const deviceName = deviceNameOverride ?? storedDeviceName;
+  /* Advanced manual code (Settings only; never in the main flow) */
+  const [advancedCode, setAdvancedCode] = useState("");
+  const [advancedBusy, setAdvancedBusy] = useState(false);
+  const connectingRef = useRef(false);
+  const autoConnectAttemptedRef = useRef(false);
+  const autoConnectSuppressedRef = useRef(false);
+  const lastExpiredTokenRef = useRef("");
+  const [reconnectNonce, setReconnectNonce] = useState(0);
+
+  /** Ready to check links / download: connected and Abbas Buddy is running. */
+  const ready = Boolean(token) && connection === "online" && !connecting;
+  const notReadyReason = ready
+    ? ""
+    : connection === "offline"
+      ? "Abbas Buddy is not started yet. Double-click Abbas Buddy on your laptop, then this page connects by itself."
+      : connection === "checking" || connecting
+        ? "Starting… this page connects by itself in a moment."
+        : manuallyDisconnected
+          ? isLocalHost
+            ? "Disconnected. Reload this page and Abbas Buddy connects again by itself."
+            : "Disconnected. Reload this page and Abbas Buddy connects again by itself."
+          : autoConnectFailed
+            ? "Abbas Buddy is running but this page could not connect by itself. Double-click the Abbas Buddy desktop icon again."
+            : isLocalHost
+              ? "Starting… this page connects by itself in a moment."
+              : needsQrScan
+                ? "Starting… this page connects by itself in a moment."
+                : "Starting… this page connects by itself in a moment.";
 
   /* Download form */
   const [url, setUrl] = useState("");
@@ -141,6 +188,7 @@ export function DownloaderShell() {
   const [rights, setRights] = useState(false);
   const [analysing, setAnalysing] = useState(false);
   const [result, setResult] = useState<AnalyseResponse | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [selectedFormatId, setSelectedFormatId] = useState("");
   const [playlistSelected, setPlaylistSelected] = useState<ReadonlySet<string>>(new Set());
   const [submitting, setSubmitting] = useState(false);
@@ -163,6 +211,8 @@ export function DownloaderShell() {
   const [savingSettings, setSavingSettings] = useState(false);
   const [pickingFolder, setPickingFolder] = useState(false);
   const [updates, setUpdates] = useState<UpdateStatus | null>(null);
+  const [updatingEngine, setUpdatingEngine] = useState(false);
+  const [engineMessage, setEngineMessage] = useState("");
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const storedTheme = useSyncExternalStore(
     (onStoreChange) => {
@@ -170,7 +220,7 @@ export function DownloaderShell() {
       return () => window.removeEventListener("storage", onStoreChange);
     },
     () => {
-      const saved = window.localStorage.getItem(THEME_KEY);
+      const saved = getStoredTheme();
       return saved === "light" || saved === "dark" ? saved : "system";
     },
     () => "system" as ThemePreference,
@@ -199,49 +249,185 @@ export function DownloaderShell() {
     }
   }, []);
 
-  /* --------------------------- Helper health -------------------------- */
-  const checkHelper = useCallback(async () => {
+  /* ------------------------- Connection (Simple Mode) ----------------- */
+  const applyConnected = useCallback(
+    (payload: { token: string; device?: { name: string } }) => {
+      // helperApi already stored the token + device name on this device.
+      setTokenOverride(payload.token);
+      setDeviceNameOverride(payload.device?.name || detectDeviceName());
+      setNeedsQrScan(false);
+      setManuallyDisconnected(false);
+      setAutoConnectFailed(false);
+      setConnection("online");
+    },
+    [],
+  );
+
+  const checkEngine = useCallback(async () => {
     setConnection("checking");
     try {
-      setHelperStatus(await helperApi.health());
+      setEngineStatus(await helperApi.health());
+      autoConnectAttemptedRef.current = false;
+      setAutoConnectFailed(false);
       setConnection("online");
     } catch {
-      setHelperStatus(null);
+      setEngineStatus(null);
       setConnection("offline");
     }
   }, []);
 
+  // First load: a scanned QR code arrives as ?connect=<secret>. Strip it
+  // from the address bar immediately (so it is never shared or bookmarked),
+  // then connect with it. Otherwise just check whether Abbas Buddy is
+  // started; the effects below connect silently / keep polling.
   useEffect(() => {
     let cancelled = false;
+    const params = new URLSearchParams(window.location.search);
+    const secret = params.get("connect");
+    if (secret) {
+      params.delete("connect");
+      const query = params.toString();
+      window.history.replaceState(
+        null,
+        "",
+        `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
+      );
+      connectingRef.current = true;
+      // Deferred: state updates belong after the effect, not during it.
+      window.setTimeout(() => {
+        if (!cancelled) setConnecting(true);
+      }, 0);
+      helperApi
+        .qrConnect(secret)
+        .then((payload) => {
+          if (cancelled) return;
+          applyConnected(payload);
+          say("Connected — paste a video link in Step 1.");
+          void helperApi
+            .health()
+            .then((status) => {
+              if (!cancelled) setEngineStatus(status);
+            })
+            .catch(() => {});
+        })
+        .catch((caught) => {
+          if (cancelled) return;
+          setNeedsQrScan(true);
+          if (caught instanceof HelperError && caught.status === 0) {
+            setConnection("offline");
+            fail(
+              "Abbas Buddy is not started yet. Double-click the Abbas Buddy desktop icon.",
+            );
+          } else {
+            setConnection("online");
+            fail("Abbas Buddy could not connect. Double-click the Abbas Buddy desktop icon.");
+          }
+        })
+        .finally(() => {
+          connectingRef.current = false;
+          if (!cancelled) setConnecting(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
     helperApi
       .health()
       .then((status) => {
         if (cancelled) return;
-        setHelperStatus(status);
+        setEngineStatus(status);
         setConnection("online");
       })
       .catch(() => {
         if (cancelled) return;
-        setHelperStatus(null);
+        setEngineStatus(null);
         setConnection("offline");
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applyConnected, fail, say]);
 
-  const handleAuthExpired = useCallback(() => {
-    window.localStorage.removeItem(TOKEN_KEY);
+  // Not started yet? Keep checking every 3 seconds. When Abbas Buddy is
+  // double-clicked on the laptop, this page notices and connects itself.
+  useEffect(() => {
+    if (connection !== "offline") return;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      helperApi
+        .health()
+        .then((status) => {
+          setEngineStatus(status);
+          autoConnectAttemptedRef.current = false;
+          setAutoConnectFailed(false);
+          setConnection("online");
+        })
+        .catch(() => {
+          // Still not started; keep waiting quietly.
+        });
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [connection]);
+
+  // On the laptop itself, connect silently — no code, no button. Runs on
+  // first load, after Abbas Buddy starts, and once after a stale token.
+  useEffect(() => {
+    if (connection !== "online" || token || connectingRef.current) return;
+    if (!isLoopbackHost() || autoConnectSuppressedRef.current) return;
+    if (autoConnectAttemptedRef.current) return;
+    autoConnectAttemptedRef.current = true;
+    connectingRef.current = true;
+    window.setTimeout(() => setConnecting(true), 0);
+    helperApi
+      .autoConnect()
+      .then((payload) => {
+        applyConnected(payload);
+        say("Abbas Buddy is ready — paste a video link in Step 1.");
+      })
+      .catch(() => {
+        setAutoConnectFailed(true);
+        fail(
+          "Abbas Buddy is running but this page could not connect by itself. Press “Check again” in Settings → Advanced, or restart Abbas Buddy on your laptop.",
+        );
+      })
+      .finally(() => {
+        connectingRef.current = false;
+        setConnecting(false);
+      });
+  }, [connection, token, reconnectNonce, applyConnected, fail, say]);
+
+  const clearConnectionState = useCallback(() => {
+    clearStoredConnection();
     setTokenOverride("");
+    setDeviceNameOverride("");
     setJobs([]);
     setJobsLoaded(false);
     setSettings(null);
     settingsAppliedFor.current = "";
-    fail(
-      "This browser is no longer paired with the helper. Restart the helper if needed, then enter the new 6-digit code.",
-    );
-    void checkHelper();
-  }, [checkHelper, fail]);
+  }, []);
+
+  // A 401 means the stored token is stale (revoked, or Abbas Buddy was
+  // reset). On the laptop: clear it and reconnect silently, once. On a
+  // phone: ask for a fresh QR scan — there is nothing to type.
+  const handleAuthExpired = useCallback(
+    (expiredToken: string) => {
+      if (expiredToken && lastExpiredTokenRef.current === expiredToken) return;
+      lastExpiredTokenRef.current = expiredToken;
+      clearConnectionState();
+      if (isLoopbackHost() && !autoConnectSuppressedRef.current) {
+        autoConnectAttemptedRef.current = false;
+        setReconnectNonce((value) => value + 1);
+        say("Reconnecting…");
+      } else {
+        setNeedsQrScan(true);
+        fail(
+          "This page is no longer connected. Reload it and Abbas Buddy reconnects by itself.",
+        );
+      }
+      void checkEngine();
+    },
+    [checkEngine, clearConnectionState, fail, say],
+  );
 
   /* ------------------------------- Jobs ------------------------------- */
   const refreshJobs = useCallback(
@@ -253,22 +439,27 @@ export function DownloaderShell() {
         setJobsLoaded(true);
       } catch (caught) {
         if (caught instanceof HelperError && caught.status === 401) {
-          handleAuthExpired();
+          handleAuthExpired(token);
         } else if (!silent) {
-          fail(friendlyError(caught, "Could not load your downloads from the helper."));
+          fail(friendlyError(caught, "Could not load your downloads. Make sure Abbas Buddy is still running on your laptop."));
         }
       }
     },
     [token, handleAuthExpired, fail],
   );
 
-  // Live queue: poll while paired, pause while the tab is hidden.
+  // Live queue: poll fast while downloads are active, slowly when idle,
+  // and pause entirely while the tab/app is hidden (saves phone battery).
+  const hasActiveJobs = jobs.some((job) => ACTIVE_STATES.has(job.state));
   useEffect(() => {
     if (!token) return;
     const initial = window.setTimeout(() => void refreshJobs(), 0);
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void refreshJobs();
-    }, 1800);
+    const timer = window.setInterval(
+      () => {
+        if (!document.hidden) void refreshJobs();
+      },
+      hasActiveJobs ? 1800 : 6000,
+    );
     const onVisible = () => {
       if (!document.hidden) void refreshJobs();
     };
@@ -278,7 +469,7 @@ export function DownloaderShell() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [token, refreshJobs]);
+  }, [token, refreshJobs, hasActiveJobs]);
 
   /* ----------------------------- Settings ----------------------------- */
   const applySettingsToForm = useCallback((next: Settings) => {
@@ -299,58 +490,79 @@ export function DownloaderShell() {
         applySettingsToForm(loaded);
       })
       .catch((caught) => {
-        if (caught instanceof HelperError && caught.status === 401) handleAuthExpired();
+        if (caught instanceof HelperError && caught.status === 401) handleAuthExpired(token);
         // Otherwise stay quiet here; Settings explains and offers a recheck.
       })
       .finally(() => setSettingsLoading(false));
   }, [token, applySettingsToForm, handleAuthExpired]);
 
-  /* ------------------------------ Pairing ----------------------------- */
-  async function pair() {
-    if (!/^\d{6}$/.test(pairingCode.trim())) {
-      fail("Enter the 6-digit pairing code shown in the helper window.");
+  /* ------------------- Advanced manual connect (Settings) -------------- */
+  async function connectWithCode() {
+    if (!/^\d{6}$/.test(advancedCode.trim())) {
+      fail("Enter the 6-digit code shown by Abbas Buddy on your laptop.");
       return;
     }
-    setPairingBusy(true);
+    setAdvancedBusy(true);
     try {
-      const payload = await helperApi.pair(pairingCode.trim());
-      window.localStorage.setItem(TOKEN_KEY, payload.token);
-      setTokenOverride(payload.token);
-      setPairingCode("");
-      say("Paired successfully. Now paste a video link in Step 2.");
-      await checkHelper();
+      const payload = await helperApi.pair(advancedCode.trim(), detectDeviceName());
+      autoConnectSuppressedRef.current = false;
+      applyConnected(payload);
+      setAdvancedCode("");
+      say(
+        `Connected as “${payload.device?.name || detectDeviceName()}”. Now paste a video link in Step 1.`,
+      );
+      await checkEngine();
     } catch (caught) {
-      fail(friendlyError(caught, "Pairing failed. Check the code and try again."));
-      void checkHelper();
+      fail(friendlyError(caught, "That code did not work. Check it and try again."));
+      void checkEngine();
     } finally {
-      setPairingBusy(false);
+      setAdvancedBusy(false);
     }
   }
 
-  function unpair() {
-    window.localStorage.removeItem(TOKEN_KEY);
-    setTokenOverride("");
-    setJobs([]);
-    setJobsLoaded(false);
-    setSettings(null);
-    settingsAppliedFor.current = "";
+  function disconnect() {
+    // Respect the choice: do not silently reconnect until the page reloads
+    // or the user connects again by hand / QR scan.
+    autoConnectSuppressedRef.current = true;
+    setManuallyDisconnected(true);
+    clearConnectionState();
     setResult(null);
     setDuplicate(null);
-    say("This browser has been unpaired. Restart the helper when you want a new pairing code.");
-    void checkHelper();
+    say(
+      isLoopbackHost()
+        ? "Disconnected. Reload this page whenever you want Abbas Buddy to connect again by itself."
+        : "Disconnected. Reload this page and Abbas Buddy reconnects by itself.",
+    );
+    void checkEngine();
+  }
+
+  function handleCurrentDeviceRevoked() {
+    autoConnectSuppressedRef.current = true;
+    setManuallyDisconnected(true);
+    clearConnectionState();
+    setResult(null);
+    setDuplicate(null);
+    setNeedsQrScan(!isLoopbackHost());
+    say(
+      isLoopbackHost()
+        ? "This device has been removed. Reload this page to connect again by itself."
+        : "This page was disconnected. Reload it and Abbas Buddy reconnects by itself.",
+    );
+    void checkEngine();
   }
 
   /* ------------------------------ Analyse ----------------------------- */
   async function analyse() {
     if (!url.trim()) {
-      fail("Paste a YouTube video or playlist link first (Step 2).");
+      fail("Paste a YouTube video or playlist link first (Step 1).");
       return;
     }
-    if (!token) {
-      fail("Pair this browser with the helper first (Step 1), then check the link.");
+    if (!ready) {
+      fail(notReadyReason);
       return;
     }
     setAnalysing(true);
+    setPreviewFailed(false);
     setDuplicate(null);
     setBatchErrors([]);
     try {
@@ -362,16 +574,21 @@ export function DownloaderShell() {
           new Set(payload.entries.map((entry) => entry.url).filter((u): u is string => !!u)),
         );
         say(
-          `Playlist found with ${payload.entry_count} videos. Tick the ones you want, choose quality in Step 3, then add them to the queue.`,
+          `Playlist found with ${payload.entry_count} videos. Tick the ones you want, choose quality in Step 2, then add them to the queue.`,
         );
       } else {
-        say("Video found. Choose your quality in Step 3, tick the permission box, then download.");
+        say("Video found. Choose your quality in Step 2, tick the permission box, then download.");
       }
     } catch (caught) {
       setResult(null);
-      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired();
-      else fail(friendlyError(caught, "Could not check that link. Please try again."));
-      void checkHelper();
+      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired(token);
+      else {
+        // Preview is optional and must never block downloading.
+        setPreviewFailed(true);
+        setError("");
+        say("Preview could not load, but you can still download. Choose quality in Step 2, tick the box in Step 3, then press Download.");
+      }
+      if (caught instanceof HelperError && caught.status === 0) setConnection("offline");
     } finally {
       setAnalysing(false);
     }
@@ -399,8 +616,8 @@ export function DownloaderShell() {
 
   /* ----------------------------- Downloads ---------------------------- */
   function requireReady(): boolean {
-    if (!token) {
-      fail("Pair this browser with the helper first (Step 1).");
+    if (!ready) {
+      fail(notReadyReason);
       return false;
     }
     if (!rights) {
@@ -432,7 +649,7 @@ export function DownloaderShell() {
         setNotice("");
         setError("");
       } else if (caught instanceof HelperError && caught.status === 401) {
-        handleAuthExpired();
+        handleAuthExpired(token);
       } else {
         fail(friendlyError(caught, "The download could not be started. Please try again."));
       }
@@ -443,19 +660,25 @@ export function DownloaderShell() {
 
   function downloadSelected() {
     if (!result || result.kind !== "video" || !requireReady()) return;
-    if (!effectiveFormatId) {
-      fail("No format matches this quality choice. Try a higher resolution or Maximum quality.");
-      return;
-    }
     void submitDownload({
       url: result.webpage_url || url.trim(),
-      format_id: effectiveFormatId,
+      format_id: effectiveFormatId || null,
       max_height: resolution,
       quality_mode: mode,
       include_subtitles: subtitles,
       include_thumbnail: thumbnail,
       rights_confirmed: true,
       force: false,
+    });
+  }
+
+  function downloadDirect() {
+    if (!url.trim()) { fail("Paste a YouTube link first (Step 1)."); return; }
+    if (!requireReady()) return;
+    void submitDownload({
+      url: url.trim(), format_id: null, max_height: resolution, quality_mode: mode,
+      include_subtitles: subtitles, include_thumbnail: thumbnail,
+      rights_confirmed: true, force: false,
     });
   }
 
@@ -494,7 +717,7 @@ export function DownloaderShell() {
         setView("download");
       }
     } catch (caught) {
-      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired();
+      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired(token);
       else fail(friendlyError(caught, "Those links could not be added. Please try again."));
     } finally {
       setSubmitting(false);
@@ -527,14 +750,14 @@ export function DownloaderShell() {
       }
       if (target === "single") {
         setUrl(text.split("\n")[0].trim());
-        say("Link pasted. Press “Check link” to see the video and its quality options.");
+        say("Link pasted. Choose quality in Step 2, then press Download in Step 3. Preview is optional.");
       } else {
         setBatchText((current) => (current.trim() ? `${current.trim()}\n${text}` : text));
         say("Links pasted into the box, one per line.");
       }
     } catch {
       fail(
-        "This browser would not let ScreenVault read the clipboard. No problem — click in the box and press Ctrl+V (or long-press and choose Paste) instead.",
+        "This browser would not let Abbas Buddy read the clipboard. No problem — click in the box and press Ctrl+V (or long-press and choose Paste) instead.",
       );
     }
   }
@@ -562,16 +785,55 @@ export function DownloaderShell() {
         resume: "Download resumed.",
         cancel: "Download cancelled.",
         retry: "Trying that download again.",
-        "open-file": "Opening the file on your other laptop…",
-        "open-folder": "Opening the folder on your other laptop…",
+        "open-file": "Opening the file on your laptop…",
+        "open-folder": "Opening the folder on your laptop…",
       };
       say(messages[action]);
       await refreshJobs();
     } catch (caught) {
-      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired();
+      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired(token);
       else fail(friendlyError(caught, "That action did not work. Please try again."));
     } finally {
       setJobBusy(job.id, false);
+    }
+  }
+
+  const [savingJobs, setSavingJobs] = useState<ReadonlySet<string>>(new Set());
+
+  async function saveToDevice(job: DownloadJob) {
+    if (!token) return;
+    setSavingJobs((current) => new Set(current).add(job.id));
+    try {
+      const blob = await helperApi.downloadFile(token, job.id);
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = job.output_filename ?? `${job.title ?? "video"}.mp4`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      // Give iOS Safari time to start the download before revoking.
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+      say(
+        isMobileDevice()
+          ? "Saving to your phone… when it finishes, find it in Downloads (Android) or the Files app (iPhone)."
+          : "Saving a copy to this computer… find it in your Downloads folder when it finishes.",
+      );
+    } catch (caught) {
+      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired(token);
+      else
+        fail(
+          friendlyError(
+            caught,
+            "Could not save that file to this device. Make sure Abbas Buddy is still running on your laptop and both devices are on the same Wi-Fi, then try again.",
+          ),
+        );
+    } finally {
+      setSavingJobs((current) => {
+        const next = new Set(current);
+        next.delete(job.id);
+        return next;
+      });
     }
   }
 
@@ -584,7 +846,7 @@ export function DownloaderShell() {
       say("Removed from the list. Any file already saved stays in your folder.");
       await refreshJobs();
     } catch (caught) {
-      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired();
+      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired(token);
       else fail(friendlyError(caught, "That item could not be removed. Please try again."));
     } finally {
       setJobBusy(job.id, false);
@@ -606,7 +868,7 @@ export function DownloaderShell() {
         `Cleared ${removed} finished download${removed === 1 ? "" : "s"} from the list. The saved files are untouched.`,
       );
     } catch (caught) {
-      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired();
+      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired(token);
       else
         fail(
           `Cleared ${removed} of ${completed.length}. ${friendlyError(caught, "The rest could not be cleared.")}`,
@@ -618,8 +880,8 @@ export function DownloaderShell() {
   }
 
   function redownload(job: DownloadJob) {
-    if (!token) {
-      fail("Pair this browser with the helper first (Step 1 on the Download tab).");
+    if (!ready) {
+      fail(notReadyReason);
       return;
     }
     // The user already confirmed permission when this was first added;
@@ -644,9 +906,9 @@ export function DownloaderShell() {
       const saved = await helperApi.saveSettings(token, settings);
       setSettings(saved);
       applySettingsToForm(saved);
-      say("Settings saved in the helper, and applied to the Download tab.");
+      say("Settings saved, and applied to the Download tab.");
     } catch (caught) {
-      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired();
+      if (caught instanceof HelperError && caught.status === 401) handleAuthExpired(token);
       else fail(friendlyError(caught, "Settings could not be saved. Please try again."));
     } finally {
       setSavingSettings(false);
@@ -665,10 +927,10 @@ export function DownloaderShell() {
     } catch (caught) {
       if (caught instanceof HelperError && caught.status === 501) {
         fail(
-          "The folder picker is not available on this helper yet. Type or paste the folder path in the box instead, then press “Save settings”.",
+          "The folder picker is not available yet. Type or paste the folder path in the box instead, then press “Save settings”.",
         );
       } else if (caught instanceof HelperError && caught.status === 401) {
-        handleAuthExpired();
+        handleAuthExpired(token);
       } else {
         fail(friendlyError(caught, "The folder picker could not be opened."));
       }
@@ -686,11 +948,24 @@ export function DownloaderShell() {
       fail(
         friendlyError(
           caught,
-          "Could not check for updates. Make sure the helper is running, then try again.",
+          "Could not check for updates. Double-click Abbas Buddy on your laptop so it is running, then try again.",
         ),
       );
     } finally {
       setCheckingUpdates(false);
+    }
+  }
+
+  async function updateEngine() {
+    setUpdatingEngine(true);
+    setEngineMessage("");
+    try {
+      const result = await helperApi.updateEngine(token);
+      setEngineMessage(result.message);
+    } catch (caught) {
+      fail(friendlyError(caught, "The download engine could not be updated. Check your internet, then try again."));
+    } finally {
+      setUpdatingEngine(false);
     }
   }
 
@@ -710,10 +985,14 @@ export function DownloaderShell() {
       .some((value) => value!.toLowerCase().includes(query));
   });
   const selectedResolution = RESOLUTION_OPTIONS.find((option) => option.height === resolution);
-  const badge = connectionBadge(connection, Boolean(token));
+  const badge = connectionBadge(
+    connection,
+    Boolean(token),
+    connecting,
+    manuallyDisconnected ? "disconnected" : autoConnectFailed ? "connect-failed" : undefined,
+  );
 
   const steps = [
-    { label: "Connect helper", done: Boolean(token) && connection === "online" },
     { label: "Paste link", done: Boolean(result) },
     {
       label: "Choose quality",
@@ -752,16 +1031,22 @@ export function DownloaderShell() {
     </label>
   );
 
-  const notPairedCard = (where: string) => (
+  const notReadyCard = (where: string) => (
     <div className="sv-card mx-auto max-w-xl p-6 text-center sm:p-8">
       <LockKeyhole className="mx-auto size-9" aria-hidden style={{ color: "var(--sv-accent)" }} />
-      <h3 className="mt-4 text-xl font-black">Connect your helper to see {where}</h3>
+      <h3 className="mt-4 text-xl font-black">
+        {connection === "offline"
+          ? "Abbas Buddy is not started yet"
+          : ready
+            ? `Nothing to show in ${where} yet`
+            : "Almost there"}
+      </h3>
       <p className="sv-muted mt-2 leading-7">
-        Start ScreenVault Helper on your other laptop, then pair this browser with the 6-digit
-        code it shows.
+        {notReadyReason ||
+          "Paste a link on the Download tab and it will appear here."}
       </p>
       <button type="button" className="sv-btn-primary mt-5" onClick={() => setView("download")}>
-        Go to Step 1: Connect
+        Go to Download
       </button>
     </div>
   );
@@ -771,15 +1056,16 @@ export function DownloaderShell() {
       <header className="sv-header">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3.5 sm:px-8">
           <div className="flex items-center gap-3">
-            <span className="sv-logo">
-              <Clapperboard className="size-6" aria-hidden />
+            <span className="sv-logo overflow-hidden p-0">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/icons/icon-192.png" alt="" className="size-full object-cover" />
             </span>
             <span>
               <span className="block text-lg font-black leading-tight tracking-tight">
-                ScreenVault
+                Abbas Buddy
               </span>
               <span className="sv-faint block text-xs font-semibold">
-                Private downloader · v{SCREENVAULT_VERSION}
+                Private downloader · v{ABBAS_BUDDY_VERSION}
               </span>
             </span>
           </div>
@@ -789,7 +1075,7 @@ export function DownloaderShell() {
           <nav
             className="order-3 flex w-full gap-1 overflow-x-auto pb-1 lg:order-none lg:ml-auto lg:w-auto lg:pb-0"
             role="tablist"
-            aria-label="ScreenVault sections"
+            aria-label="Abbas Buddy sections"
           >
             {TABS.map((tab, index) => (
               <button
@@ -842,8 +1128,9 @@ export function DownloaderShell() {
                 Your video, in the quality your screen deserves.
               </h1>
               <p className="sv-muted mt-4 text-lg leading-8">
-                Four easy steps: connect the helper on your other laptop, paste a link, choose
-                the quality, and download. Files are saved on that laptop, ready for your TV.
+                Three easy steps: paste a link, choose the quality, and download. This page
+                connects by itself — there is nothing to set up. Files are saved on the
+                laptop, ready for your TV.
               </p>
             </div>
 
@@ -869,15 +1156,15 @@ export function DownloaderShell() {
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[1.25fr_.75fr]">
               <div className="space-y-6">
-                {/* Step 2 */}
-                <section aria-labelledby="step2-heading" className="sv-card p-5 sm:p-7">
-                  <p className="sv-eyebrow">Step 2 · Paste link</p>
-                  <h2 id="step2-heading" className="mt-1.5 text-2xl font-black">
+                {/* Step 1 */}
+                <section aria-labelledby="step1-heading" className="sv-card p-5 sm:p-7">
+                  <p className="sv-eyebrow">Step 1 · Paste link</p>
+                  <h2 id="step1-heading" className="mt-1.5 text-2xl font-black">
                     Paste a YouTube link
                   </h2>
                   <p className="sv-muted mt-2 leading-7">
-                    A single video, a Short, or a whole playlist. Press “Check link” and
-                    ScreenVault shows you exactly what can be downloaded.
+                    A single video, a Short, or a whole playlist. Preview is optional — you can
+                    paste a link, choose quality below, and press Download directly.
                   </p>
                   <label htmlFor="video-url" className="mt-5 block text-sm font-black">
                     YouTube link
@@ -910,7 +1197,8 @@ export function DownloaderShell() {
                     <button
                       type="button"
                       onClick={() => void analyse()}
-                      disabled={analysing}
+                      disabled={analysing || !ready}
+                      aria-describedby={!ready ? "not-ready-reason" : undefined}
                       className="sv-btn-primary shrink-0 !py-3.5"
                     >
                       {analysing ? (
@@ -918,14 +1206,19 @@ export function DownloaderShell() {
                       ) : (
                         <Sparkles className="size-5" aria-hidden />
                       )}
-                      {analysing ? "Checking…" : "Check link"}
+                      {analysing ? "Checking…" : "Preview (optional)"}
                     </button>
                   </div>
+                  {!ready && (
+                    <p id="not-ready-reason" className="sv-alert sv-alert-warning mt-4 font-semibold" role="status">
+                      {notReadyReason}
+                    </p>
+                  )}
 
                   <details className="sv-details mt-6">
                     <summary>Add many links at once</summary>
                     <p className="sv-muted mt-2 text-sm leading-6">
-                      Paste one link per line. They all use the quality chosen in Step 3 and join
+                      Paste one link per line. They all use the quality chosen in Step 2 and join
                       the queue together — no need to check each one first.
                     </p>
                     <label htmlFor="batch-links" className="mt-4 block text-sm font-black">
@@ -952,7 +1245,8 @@ export function DownloaderShell() {
                         <button
                           type="button"
                           onClick={addBatchLinks}
-                          disabled={submitting}
+                          disabled={submitting || !ready}
+                          aria-describedby={!ready ? "not-ready-reason" : undefined}
                           className="sv-btn-primary"
                         >
                           {submitting ? (
@@ -980,15 +1274,15 @@ export function DownloaderShell() {
                   )}
                 </section>
 
-                {/* Step 3 */}
-                <section aria-labelledby="step3-heading" className="sv-card p-5 sm:p-7">
-                  <p className="sv-eyebrow">Step 3 · Choose quality</p>
-                  <h2 id="step3-heading" className="mt-1.5 text-2xl font-black">
+                {/* Step 2 */}
+                <section aria-labelledby="step2-heading" className="sv-card p-5 sm:p-7">
+                  <p className="sv-eyebrow">Step 2 · Choose quality</p>
+                  <h2 id="step2-heading" className="mt-1.5 text-2xl font-black">
                     How good should it look?
                   </h2>
                   <p className="sv-muted mt-2 leading-7">
                     For a TV, <strong>1080p + TV-compatible MP4</strong> is the sweet spot: Full
-                    HD that plays almost anywhere. ScreenVault never goes above your choice, and
+                    HD that plays almost anywhere. Abbas Buddy never goes above your choice, and
                     uses the best available at or below it.
                   </p>
 
@@ -1074,10 +1368,43 @@ export function DownloaderShell() {
                   </fieldset>
                 </section>
 
-                {/* Step 4: video result */}
+                {/* Step 3: direct download, preview optional */}
+                {!result && url.trim() && (
+                  <section aria-labelledby="direct-heading" className="sv-card p-5 sm:p-7">
+                    <p className="sv-eyebrow">Step 3 · Download</p>
+                    <h2 id="direct-heading" className="mt-1.5 text-2xl font-black">Ready when you are</h2>
+                    {previewFailed ? (
+                      <p className="sv-alert sv-alert-warning mt-4 font-semibold" role="status">
+                        Preview could not load, but you can still download.
+                      </p>
+                    ) : (
+                      <p className="sv-muted mt-2 leading-7">No preview needed. Abbas Buddy will fetch the best available quality at or below your choice.</p>
+                    )}
+                    <div className="mt-6 space-y-4">
+                      {rightsCheckbox("rights-direct")}
+                      {duplicate && (
+                        <div className="sv-alert sv-alert-warning" role="alert">
+                          <p className="font-bold">You already have this video.</p>
+                          <div className="mt-3 flex flex-wrap gap-3">
+                            <button type="button" disabled={submitting || !ready} onClick={() => void submitDownload({ ...duplicate.request, force: true })} className="sv-btn-primary">
+                              <Download className="size-4" aria-hidden /> Download again anyway
+                            </button>
+                            <button type="button" onClick={() => setView("queue")} className="sv-btn-ghost !rounded-2xl">See my downloads</button>
+                          </div>
+                        </div>
+                      )}
+                      <button type="button" onClick={downloadDirect} disabled={submitting || !ready} className="sv-btn-primary w-full !py-4 !text-base">
+                        {submitting ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <Download className="size-5" aria-hidden />}
+                        {submitting ? "Adding to queue…" : `Download ${mode === "audio-only" ? "audio" : `up to ${selectedResolution?.label}`}`}
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {/* Step 3: video result */}
                 {result?.kind === "video" && (
                   <section aria-labelledby="result-heading" className="sv-card p-5 sm:p-7">
-                    <p className="sv-eyebrow">Step 4 · Download</p>
+                    <p className="sv-eyebrow">Step 3 · Download</p>
                     <div className="mt-3 flex flex-col gap-5 sm:flex-row">
                       {result.thumbnail && (
                         // Thumbnail hosts vary by video; plain img avoids remote config.
@@ -1085,6 +1412,7 @@ export function DownloaderShell() {
                         <img
                           src={result.thumbnail}
                           alt=""
+                          loading="lazy"
                           className="aspect-video w-full rounded-3xl object-cover sm:w-64"
                         />
                       )}
@@ -1179,7 +1507,7 @@ export function DownloaderShell() {
                           <div className="mt-3 flex flex-wrap gap-3">
                             <button
                               type="button"
-                              disabled={submitting}
+                              disabled={submitting || !ready}
                               onClick={() =>
                                 void submitDownload({ ...duplicate.request, force: true })
                               }
@@ -1200,7 +1528,8 @@ export function DownloaderShell() {
                       <button
                         type="button"
                         onClick={downloadSelected}
-                        disabled={submitting || visibleFormats.length === 0}
+                        disabled={submitting || !ready}
+                        aria-describedby={!ready ? "download-not-ready-reason" : undefined}
                         className="sv-btn-primary w-full !py-4 !text-base"
                       >
                         {submitting ? (
@@ -1212,18 +1541,23 @@ export function DownloaderShell() {
                           ? "Adding to queue…"
                           : `Download ${mode === "audio-only" ? "audio" : `up to ${selectedResolution?.label}`}`}
                       </button>
+                      {!ready && (
+                        <p id="download-not-ready-reason" className="sv-alert sv-alert-warning font-semibold" role="status">
+                          {notReadyReason}
+                        </p>
+                      )}
                       <p className="sv-faint text-center text-sm font-semibold">
-                        The file is saved by the helper on your other laptop
+                        The file is saved on your laptop
                         {settings?.download_dir ? ` in ${settings.download_dir}` : ""}.
                       </p>
                     </div>
                   </section>
                 )}
 
-                {/* Step 4: playlist result */}
+                {/* Step 3: playlist result */}
                 {result?.kind === "playlist" && (
                   <section aria-labelledby="playlist-heading" className="sv-card p-5 sm:p-7">
-                    <p className="sv-eyebrow">Step 4 · Download playlist</p>
+                    <p className="sv-eyebrow">Step 3 · Download playlist</p>
                     <h2 id="playlist-heading" className="mt-2 text-2xl font-black">
                       {result.title}
                     </h2>
@@ -1232,7 +1566,7 @@ export function DownloaderShell() {
                       {result.entries_truncated
                         ? ` · showing the first ${result.entries.length}`
                         : ""}
-                      {" · "}all use the quality from Step 3 ({selectedResolution?.label},{" "}
+                      {" · "}all use the quality from Step 2 ({selectedResolution?.label},{" "}
                       {MODES.find((item) => item.value === mode)?.title}).
                     </p>
 
@@ -1311,7 +1645,8 @@ export function DownloaderShell() {
                       <button
                         type="button"
                         onClick={addPlaylistSelected}
-                        disabled={submitting || playlistSelected.size === 0}
+                        disabled={submitting || playlistSelected.size === 0 || !ready}
+                        aria-describedby={!ready ? "playlist-not-ready-reason" : undefined}
                         className="sv-btn-primary w-full !py-4 !text-base"
                       >
                         {submitting ? (
@@ -1321,26 +1656,43 @@ export function DownloaderShell() {
                         )}
                         Add {playlistSelected.size} selected to queue
                       </button>
+                      {!ready && (
+                        <p id="playlist-not-ready-reason" className="sv-alert sv-alert-warning font-semibold" role="status">
+                          {notReadyReason}
+                        </p>
+                      )}
                     </div>
                   </section>
                 )}
               </div>
 
-              {/* Aside: Step 1 + summary */}
+              {/* Aside: status + summary only (connecting is automatic) */}
               <aside className="space-y-5">
-                <section aria-label="Connect the helper" className="sv-card p-6">
-                  <PairingCard
-                    idPrefix="download"
-                    connection={connection}
-                    helperStatus={helperStatus}
-                    paired={Boolean(token)}
-                    pairingCode={pairingCode}
-                    pairingBusy={pairingBusy}
-                    onCodeChange={setPairingCode}
-                    onPair={() => void pair()}
-                    onUnpair={unpair}
-                    onRecheck={() => void checkHelper()}
-                  />
+                <section aria-label="Abbas Buddy status and summary" className="sv-card p-6">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="sv-eyebrow">Status</p>
+                      <h2 className="mt-1.5 text-2xl font-black">
+                        {ready
+                          ? "Ready when you are"
+                          : connection === "offline"
+                            ? "Not started yet"
+                            : manuallyDisconnected
+                              ? "Disconnected"
+                              : autoConnectFailed
+                                ? "Not connected"
+                                : "Starting…"}
+                      </h2>
+                    </div>
+                    <span className={badge.className} role="status">
+                      {badge.label}
+                    </span>
+                  </div>
+                  <p className="sv-muted mt-3 leading-7">
+                    {ready
+                      ? `Connected${deviceName ? ` as “${deviceName}”` : ""}. Paste a link in Step 1 and Abbas Buddy does the rest.`
+                      : notReadyReason}
+                  </p>
                   <dl className="mt-6 space-y-2.5 text-sm">
                     <div className="sv-inset flex justify-between gap-4 p-3.5">
                       <dt className="sv-muted">Chosen quality</dt>
@@ -1375,8 +1727,9 @@ export function DownloaderShell() {
                   />
                   <h2 className="mt-3.5 text-xl font-black">Private by design</h2>
                   <p className="sv-muted mt-2 leading-7">
-                    Pairing uses a short-lived code, the helper only listens on your own laptop,
-                    and files stay there — nothing is uploaded anywhere.
+                    Abbas Buddy only works on your laptop and your home Wi-Fi, and files stay
+                    there — nothing is uploaded anywhere. Only devices you connect can use it,
+                    and you can remove any of them in Settings.
                   </p>
                 </section>
 
@@ -1433,11 +1786,11 @@ export function DownloaderShell() {
 
             <div className="mt-7 space-y-4">
               {!token ? (
-                notPairedCard("your queue")
+                notReadyCard("your queue")
               ) : !jobsLoaded ? (
                 <p className="sv-muted flex items-center gap-2 font-semibold" role="status">
                   <LoaderCircle className="size-5 animate-spin" aria-hidden /> Loading your
-                  downloads from the helper…
+                  your downloads…
                 </p>
               ) : queueJobs.length === 0 ? (
                 <div className="sv-card p-8 text-center">
@@ -1478,6 +1831,8 @@ export function DownloaderShell() {
                     job={job}
                     busy={busyJobs.has(job.id)}
                     onAction={(item, action) => void jobAction(item, action)}
+                    onSaveToDevice={(item) => void saveToDevice(item)}
+                    savingToDevice={savingJobs.has(job.id)}
                     onRemove={(item) => void removeJob(item)}
                   />
                 ))
@@ -1493,8 +1848,8 @@ export function DownloaderShell() {
               Finished, failed &amp; cancelled
             </h2>
             <p className="sv-muted mt-2.5 leading-7">
-              Open a finished file on your other laptop, or download something again in the same
-              quality.
+              Save a finished video to this device, open it on your laptop, or download
+              something again in the same quality.
             </p>
 
             {token && (
@@ -1539,11 +1894,11 @@ export function DownloaderShell() {
 
             <div className="mt-6 space-y-4">
               {!token ? (
-                notPairedCard("your history")
+                notReadyCard("your history")
               ) : !jobsLoaded ? (
                 <p className="sv-muted flex items-center gap-2 font-semibold" role="status">
                   <LoaderCircle className="size-5 animate-spin" aria-hidden /> Loading your
-                  history from the helper…
+                  your history…
                 </p>
               ) : historyJobs.length === 0 ? (
                 <div className="sv-card p-8 text-center">
@@ -1578,6 +1933,8 @@ export function DownloaderShell() {
                     busy={busyJobs.has(job.id) || submitting}
                     showRedownload
                     onAction={(item, action) => void jobAction(item, action)}
+                    onSaveToDevice={(item) => void saveToDevice(item)}
+                    savingToDevice={savingJobs.has(job.id)}
                     onRemove={(item) => void removeJob(item)}
                     onRedownload={redownload}
                   />
@@ -1591,14 +1948,17 @@ export function DownloaderShell() {
           <div id="panel-settings" role="tabpanel" aria-labelledby="tab-settings">
             <SettingsView
               paired={Boolean(token)}
+              token={token}
+              deviceName={deviceName}
+              onCurrentDeviceRevoked={handleCurrentDeviceRevoked}
               connection={connection}
-              helperStatus={helperStatus}
-              pairingCode={pairingCode}
-              pairingBusy={pairingBusy}
-              onCodeChange={setPairingCode}
-              onPair={() => void pair()}
-              onUnpair={unpair}
-              onRecheck={() => void checkHelper()}
+              helperStatus={engineStatus}
+              advancedCode={advancedCode}
+              advancedBusy={advancedBusy}
+              onAdvancedCodeChange={setAdvancedCode}
+              onConnectWithCode={() => void connectWithCode()}
+              onDisconnect={disconnect}
+              onRecheck={() => void checkEngine()}
               settings={settings}
               settingsLoading={settingsLoading}
               saving={savingSettings}
@@ -1613,6 +1973,9 @@ export function DownloaderShell() {
               updates={updates}
               checkingUpdates={checkingUpdates}
               onCheckUpdates={() => void checkUpdates()}
+              updatingEngine={updatingEngine}
+              engineMessage={engineMessage}
+              onUpdateEngine={() => void updateEngine()}
             />
           </div>
         )}
@@ -1625,10 +1988,10 @@ export function DownloaderShell() {
       </main>
 
       <footer
-        className="border-t py-7 text-center text-xs font-semibold sv-faint"
+        className="sv-footer border-t pt-7 text-center text-xs font-semibold sv-faint"
         style={{ borderColor: "var(--sv-border)" }}
       >
-        ScreenVault Downloader v{SCREENVAULT_VERSION} · Private personal project · Save only
+        Abbas Buddy v{ABBAS_BUDDY_VERSION} · Private personal project · Save only
         videos you own or have permission to download
       </footer>
     </div>

@@ -1,5 +1,5 @@
 {
-  "description": "Private personal video downloader with a Vercel web interface and local helper",
+  "description": "Abbas Buddy \u2014 private personal video downloader for laptop and mobile together",
   "engines": {
     "node": ">=22"
   },
@@ -11,7 +11,7 @@
     "lint:web": "npm run lint --workspace=@screenvault/web",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
-  "version": "1.0.0",
+  "version": "1.5.0",
   "workspaces": [
     "apps/web",
     "packages/contracts"

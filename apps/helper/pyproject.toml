@@ -4,13 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "screenvault-helper"
-version = "1.0.0"
-description = "Private local helper for ScreenVault Downloader"
+version = "1.5.0"
+description = "Private local helper for Abbas Buddy"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.128,<1",
   "uvicorn[standard]>=0.40,<1",
-  "yt-dlp>=2025.12.8",
+  "yt-dlp[default,curl-cffi]>=2026.12.12",
+  "bgutil-ytdlp-pot-provider>=2.0.2",
+  "segno>=1.6,<2",
 ]
 
 [project.optional-dependencies]
@@ -21,6 +23,7 @@ dev = [
 
 [project.scripts]
 screenvault-helper = "screenvault_helper.main:run"
+abbas-buddy-helper = "screenvault_helper.main:run"
 
 [tool.setuptools.packages.find]
 where = ["src"]

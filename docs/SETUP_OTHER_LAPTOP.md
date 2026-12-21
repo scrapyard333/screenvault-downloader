@@ -1,13 +1,30 @@
-# Setup on Kian's other laptop
+# Set up Abbas Buddy on another Windows laptop
 
-This note is superseded by [`SETUP_ANY_DEVICE.md`](SETUP_ANY_DEVICE.md), which
-covers the one-time Windows installer, the desktop shortcut, macOS/Linux
-scripts and the optional Vercel screen.
+One-time setup, about a few minutes. After this, only the desktop icon
+is used - no terminal ever again.
 
-Short version for Windows:
+1. Download `abbas-buddy-v1.4.0.zip` on that laptop.
+2. Right-click it > **Extract All** > extract into **Documents**.
+   Do not run anything from inside the zip.
+3. Open the extracted folder. Hold **Shift**, right-click an empty area
+   inside it, and choose **Open PowerShell window here**.
+4. Run this once:
 
-1. Run `powershell -ExecutionPolicy Bypass -File .\scripts\Install-ScreenVault.ps1` once.
-2. Double-click the **ScreenVault** desktop shortcut.
-3. Keep the helper window open and pair with its 6-digit code.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\scripts\Install-AbbasBuddy.ps1
+   ```
 
-Do not expose the helper port through a router, tunnel or public firewall rule.
+   The installer automatically prepares Python, FFmpeg and Node.js if
+   they are missing, sets up Abbas Buddy, creates the **Abbas Buddy**
+   desktop icon, and opens Abbas Buddy in your browser.
+
+5. From now on: **double-click the Abbas Buddy desktop icon**. No
+   terminal, no code. Paste a link, choose quality, download.
+
+Notes:
+
+- Keep the extracted folder in Documents; do not move or delete it.
+- Running the installer again is safe (for updates): close other
+  terminals first, run it once, and let it finish.
+- To stop Abbas Buddy: Start Menu > Abbas Buddy > Stop Abbas Buddy.
+- This is the laptop version only - no phone or QR code is involved.

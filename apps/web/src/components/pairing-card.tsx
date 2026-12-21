@@ -2,7 +2,6 @@
 
 import { KeyRound, LoaderCircle, RefreshCw, Unplug } from "lucide-react";
 import type { HelperStatus } from "@screenvault/contracts";
-import { HELPER_URL } from "@/lib/helper";
 
 export type HelperConnection = "checking" | "offline" | "online";
 
@@ -11,85 +10,88 @@ export interface PairingCardProps {
   connection: HelperConnection;
   helperStatus: HelperStatus | null;
   paired: boolean;
-  pairingCode: string;
-  pairingBusy: boolean;
+  /** Friendly name this device connected as, e.g. "Mobile · iPhone Safari". */
+  deviceName?: string;
+  code: string;
+  busy: boolean;
   onCodeChange: (code: string) => void;
-  onPair: () => void;
-  onUnpair: () => void;
+  onConnect: () => void;
+  onDisconnect: () => void;
   onRecheck: () => void;
 }
 
-export function connectionBadge(connection: HelperConnection, paired: boolean) {
-  if (connection === "checking") return { label: "Checking…", className: "sv-pill" };
+/**
+ * The one status pill for the whole app (Simple Mode wording — no codes,
+ * no "helper"): ready, starting, not started yet, or waiting for a QR scan.
+ */
+export function connectionBadge(
+  connection: HelperConnection,
+  paired: boolean,
+  connecting = false,
+  extraState?: "disconnected" | "connect-failed",
+) {
+  if (connection === "checking" || connecting)
+    return { label: "Starting…", className: "sv-pill" };
   if (connection === "offline")
-    return { label: "Helper offline", className: "sv-pill sv-pill-danger" };
-  if (paired) return { label: "Paired ✓", className: "sv-pill sv-pill-success" };
-  return { label: "Not paired yet", className: "sv-pill sv-pill-warning" };
+    return { label: "Not started yet", className: "sv-pill sv-pill-danger" };
+  if (paired) return { label: "Abbas Buddy is ready", className: "sv-pill sv-pill-success" };
+  if (extraState === "disconnected")
+    return { label: "Disconnected", className: "sv-pill sv-pill-warning" };
+  if (extraState === "connect-failed")
+    return { label: "Not connected", className: "sv-pill sv-pill-warning" };
+  return { label: "Not started yet", className: "sv-pill sv-pill-warning" };
 }
 
+/**
+ * Advanced-only manual connect form (6-digit code), shown inside a
+ * collapsed <details> in Settings. The main flow never needs this:
+ * the laptop connects by itself and a phone connects by scanning the QR.
+ */
 export function PairingCard({
   idPrefix,
   connection,
   helperStatus,
   paired,
-  pairingCode,
-  pairingBusy,
+  deviceName,
+  code,
+  busy,
   onCodeChange,
-  onPair,
-  onUnpair,
+  onConnect,
+  onDisconnect,
   onRecheck,
 }: PairingCardProps) {
-  const badge = connectionBadge(connection, paired);
-  const codeId = `${idPrefix}-pairing-code`;
+  const codeId = `${idPrefix}-connect-code`;
 
   return (
     <div>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="sv-eyebrow">Step 1 · Connect</p>
-          <h2 className="mt-1.5 text-2xl font-black">
-            {connection === "offline"
-              ? "Start the helper first"
-              : paired
-                ? "Connected and ready"
-                : "Pair this browser"}
-          </h2>
-        </div>
-        <span className={badge.className} role="status">
-          {badge.label}
-        </span>
-      </div>
+      <p className="sv-muted text-sm leading-6">
+        You almost never need this. On your laptop Abbas Buddy connects by itself, and on
+        your phone you just scan the QR code above. This code is only a backup way to
+        connect another device by hand.
+      </p>
 
       {connection === "offline" && (
-        <div className="sv-alert sv-alert-danger mt-4">
-          <p className="font-bold">The helper could not be reached.</p>
-          <ol className="mt-2 list-decimal space-y-1 pl-5">
-            <li>Go to your other laptop — the one where files should be saved.</li>
-            <li>Start <strong>ScreenVault Helper</strong> and keep its window open.</li>
-            <li>Come back here and press “Check again”.</li>
-          </ol>
-          <p className="mt-2 text-sm opacity-80">Looking for it at {HELPER_URL} (this computer only).</p>
-        </div>
+        <p className="sv-alert sv-alert-warning mt-4">
+          Abbas Buddy is not started yet. Double-click Abbas Buddy on your laptop, then this
+          page connects by itself.
+        </p>
       )}
-
       {connection === "online" && helperStatus && (
-        <p className="sv-muted mt-3 leading-7">
-          Helper v{helperStatus.version} is running on your other laptop
+        <p className="sv-muted mt-3 text-sm leading-6">
+          Abbas Buddy engine v{helperStatus.version} is running on your laptop
           {paired
-            ? " and this browser is paired with it. You are ready to download."
-            : helperStatus.pairingCodeActive
-              ? ". Type the 6-digit code from the helper window below."
-              : ". If no code is showing, restart the helper to get a fresh code."}
+            ? ` and this device is connected${deviceName ? ` as “${deviceName}”` : ""}.`
+            : "."}
         </p>
       )}
       {connection === "checking" && (
-        <p className="sv-muted mt-3 leading-7">Looking for the helper on your other laptop…</p>
+        <p className="sv-muted mt-3 text-sm leading-6">Starting…</p>
       )}
 
       {!paired ? (
-        <div className="mt-5">
+        <div className="mt-4">
           <label htmlFor={codeId} className="text-sm font-black">
-            6-digit pairing code from the helper window
+            6-digit code
           </label>
           <div className="mt-2 flex gap-3">
             <input
@@ -97,10 +99,10 @@ export function PairingCard({
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={6}
-              value={pairingCode}
+              value={code}
               onChange={(event) => onCodeChange(event.target.value.replace(/\D/g, ""))}
               onKeyDown={(event) => {
-                if (event.key === "Enter") onPair();
+                if (event.key === "Enter") onConnect();
               }}
               placeholder="123456"
               aria-describedby={`${codeId}-hint`}
@@ -108,30 +110,30 @@ export function PairingCard({
             />
             <button
               type="button"
-              onClick={onPair}
-              disabled={pairingBusy || connection !== "online"}
+              onClick={onConnect}
+              disabled={busy || connection !== "online"}
               className="sv-btn-primary shrink-0"
             >
-              {pairingBusy ? (
+              {busy ? (
                 <LoaderCircle className="size-5 animate-spin" aria-hidden />
               ) : (
                 <KeyRound className="size-5" aria-hidden />
               )}
-              Pair
+              Connect
             </button>
           </div>
           <p id={`${codeId}-hint`} className="sv-faint mt-2.5 text-sm leading-6">
-            The code stops working after 10 minutes. If it expires, restart the helper and use the
-            new code. You only pair once — this browser remembers it.
+            The code is shown by Abbas Buddy on your laptop and stops working after 10
+            minutes. Restart Abbas Buddy on the laptop for a fresh one.
           </p>
         </div>
       ) : (
-        <button type="button" onClick={onUnpair} className="sv-btn-ghost mt-5">
-          <Unplug className="size-4" aria-hidden /> Unpair this browser
+        <button type="button" onClick={onDisconnect} className="sv-btn-ghost mt-4">
+          <Unplug className="size-4" aria-hidden /> Disconnect this device
         </button>
       )}
 
-      <button type="button" onClick={onRecheck} className="sv-btn-ghost ml-2 mt-5">
+      <button type="button" onClick={onRecheck} className="sv-btn-ghost ml-2 mt-4">
         <RefreshCw
           className={`size-4 ${connection === "checking" ? "animate-spin" : ""}`}
           aria-hidden

@@ -28,11 +28,15 @@ def pair() -> str:
 def test_pairing_success_stores_only_token_hash(isolated_pairing) -> None:
     token = pair()
     state = json.loads((isolated_pairing / "helper-state.json").read_text())
-    assert state["token_hash"] == hashlib.sha256(token.encode()).hexdigest()
+    assert state["devices"][0]["token_hash"] == hashlib.sha256(token.encode()).hexdigest()
     assert token not in json.dumps(state)
-    assert client.get("/health").json()["paired"] is True
-    # The code is one-time; pairing again needs a fresh helper code.
-    assert client.post("/pair", json={"code": "123456"}).status_code == 410
+    health = client.get("/health").json()
+    assert health["paired"] is True and health["deviceCount"] == 1
+    assert health["product"] == "Abbas Buddy"
+    # After pairing, a NEW code is generated for the next device; the old
+    # code no longer works.
+    assert main.pairing.code != "123456"
+    assert client.post("/pair", json={"code": "123456"}).status_code == 401
 
 
 def test_pairing_wrong_code_and_attempt_limit() -> None:
