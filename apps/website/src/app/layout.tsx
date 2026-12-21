@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Abbas Buddy",
     description: "Paste a link. Choose quality. Download. For Windows and Android.",
-    images: ["/abbas-buddy-icon.png"],
+    images: ["/abbas-buddy-logo-frameless.png"],
   },
 };
 

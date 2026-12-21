@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="branding/abbas-buddy-icon.png" alt="Abbas Buddy founder sketch icon" width="160" />
+<img src="branding/abbas-buddy-logo-frameless.png" alt="Abbas Buddy founder sketch icon" width="160" />
 
 # Abbas Buddy
 

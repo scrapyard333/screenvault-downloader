@@ -94,7 +94,7 @@ export default function Home() {
               </p>
             </div>
             <div className="founder">
-              <Image src="/abbas-buddy-icon.png" alt="Abbas Buddy founder sketch icon" width={330} height={330} priority />
+              <Image src="/abbas-buddy-logo-frameless.png" alt="Abbas Buddy founder portrait" width={390} height={390} priority />
               <p>Abbas Buddy</p>
               <span>Your buddy for every download</span>
             </div>
