@@ -1,58 +1,187 @@
+<div align="center">
+
+<img src="branding/abbas-buddy-icon.png" alt="Abbas Buddy founder sketch icon" width="160" />
+
 # Abbas Buddy
 
-**Abbas Buddy** is Kian's personal video downloader. This version is the
-**laptop version**: it works completely by itself on your laptop. No
-phone, no QR code, no connecting devices together. (Mobile will be its
-own separate Abbas Buddy app later; each device works by itself.)
+### Paste a link. Choose quality. Download.
 
-## Use it (Windows laptop)
+**A personal, cross-platform video downloader for Windows and Android — built to be simple enough for anyone, and reliable enough for everyday use.**
 
-1. **One-time setup** (only once): extract the zip and double-click
-   **Install Abbas Buddy**. No PowerShell needed. The installer copies
-   Abbas Buddy to its permanent home
-   (`%LOCALAPPDATA%\AbbasBuddy\app`), creates the desktop icon, and
-   opens Abbas Buddy for you. After setup you may **delete the zip and
-   the extracted folder safely** - Abbas Buddy, your settings and your
-   downloaded videos are kept separately.
+[![Version](https://img.shields.io/badge/version-1.5.0-orange)](#releases)
+[![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows&logoColor=white)](#windows)
+[![Android](https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white)](#android)
+[![Website](https://img.shields.io/badge/website-live-000000?logo=vercel&logoColor=white)](https://website-ruddy-chi-60.vercel.app/)
+[![Tests](https://img.shields.io/badge/helper_tests-70_passing-brightgreen)](#quality--verification)
 
-2. **Every day after that**: double-click the **Abbas Buddy** icon on
-   your desktop. That is all. No terminal opens - your browser opens
-   Abbas Buddy directly, already connected.
+**[🌐 Live Website](https://website-ruddy-chi-60.vercel.app/)** ·
+**[⬇ Download](#download)** ·
+**[✨ Features](#features)** ·
+**[🏗 Architecture](#architecture)** ·
+**[🛠 Tech Stack](#tech-stack)**
 
-3. **Download**: 1. Paste a link  2. Choose quality (1080p +
-   TV-compatible MP4 recommended)  3. Download. Files are saved in
-   `Downloads\Abbas Buddy`.
+</div>
 
-Double-clicking the icon again while Abbas Buddy is running is safe: it
-just opens the browser again. It never starts duplicates.
+---
 
-**To stop Abbas Buddy**: Start Menu > Abbas Buddy > Stop Abbas Buddy.
-**To uninstall**: Start Menu > Abbas Buddy > Uninstall Abbas Buddy
-(downloads and settings are kept by default).
+## Overview
 
-## What it does
+**Abbas Buddy** is a complete personal product that grew from a real problem: saving
+videos in the best quality that still plays everywhere — TV, LCD, older Dell
+screens, laptop and phone — without complexity, conflicts, or technical knowledge.
 
-- Paste a YouTube link (single video, playlist, or many links at once),
-  see the real available qualities, and download at 2160p / 1440p /
-  1080p / 720p / 480p / 360p.
-- **TV-compatible MP4** (H.264 + AAC) plays on TVs, LCDs and older Dell
-  screens. Maximum-quality and audio-only modes are also available.
-- Queue with progress, pause/resume/cancel/retry, history, subtitles and
-  thumbnail options, download-folder setting, light/dark themes.
-- Private and personal: everything runs and stays on your laptop
-  (`127.0.0.1` only). Only save videos you own or have permission to
-  download, for your own personal use.
+It ships as **one product with two independent apps** plus a product website:
 
-## Guides
+| Platform | Experience |
+| --- | --- |
+| **Windows** | Double-click the desktop icon → Abbas Buddy opens in the browser, already ready. No terminals, no pairing codes. |
+| **Android** | A standalone native app. Paste a link, or Share directly from YouTube to Abbas Buddy. No laptop, no QR code. |
+| **Website** | Product page with downloads, complete installation guides, how-to-use and troubleshooting, deployed on Vercel. |
 
-- [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) - simple user guide
-- [`docs/SETUP_OTHER_LAPTOP.md`](docs/SETUP_OTHER_LAPTOP.md) - set up on
-  another Windows laptop
-- [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) - if something
-  looks wrong
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) - how it works inside
-- [`CHANGELOG.md`](CHANGELOG.md) - version history
+Each device works **completely by itself**. There is no device pairing, no
+account, and no cloud service in the middle — downloads happen on the user's own
+device and stay there.
 
-Version 1.5.0. Preview is optional: paste a link, choose quality, press Download. Abbas Buddy tries every method automatically, including your own signed-in browser session on your laptop when YouTube asks. Only private, deleted or region/copyright-blocked videos cannot be downloaded. The private repository keeps its original name,
-`scrapyard333/screenvault-downloader`; internal package names are
-unchanged so updates keep working.
+> **Design principle:** every technical complexity is handled invisibly.
+> The user only ever does three things: **1 · Paste link → 2 · Choose quality → 3 · Download.**
+
+## Download
+
+Visit the **[Abbas Buddy website](https://website-ruddy-chi-60.vercel.app/#download)**
+for the Windows and Android downloads with step-by-step installation guides.
+
+### Windows
+
+1. Download and unzip the Windows package.
+2. Double-click **Install Abbas Buddy** — it installs everything required,
+   creates the founder-icon desktop shortcut, and opens Abbas Buddy.
+3. After setup, the zip and extracted folder can be deleted safely; Abbas Buddy
+   lives in its own permanent location (`%LOCALAPPDATA%\AbbasBuddy\app`).
+4. Every day after that: double-click the **Abbas Buddy** desktop icon.
+
+### Android
+
+1. Download the APK to the phone and tap it.
+2. Allow **Install unknown apps** once, then tap **Install**.
+3. Open Abbas Buddy, paste a link (or Share from YouTube), choose quality, download.
+
+## Features
+
+- **Every quality** — 2160p, 1440p, **1080p (recommended)**, 720p, 480p, 360p and audio-only
+- **TV-compatible MP4** — H.264 video + AAC audio that plays on TVs, LCDs and older screens, plus a maximum-quality mode
+- **Automatic reliability** — if one download method is refused, Abbas Buddy quietly tries other strategies by itself; the user never sees login/access/resolution errors for public videos
+- **Direct download** — preview is optional and never blocks downloading; best available quality at or below the chosen resolution is selected automatically
+- **Queue & history** — progress, speed and ETA, pause / resume / cancel / retry, searchable history
+- **Playlists & batch links** on Windows; **Share-to-Abbas-Buddy** from YouTube on Android
+- **Subtitles & thumbnail** options that can never fail the video download
+- **Simple Mode UX** — no pairing codes, no helper screens, no terminals in daily use; plain-language help built in
+- **Private by design** — everything runs locally on the user's device (`127.0.0.1` only on Windows); settings and downloads never leave the device
+- **Self-maintaining** — one-click *Update download engine* in Settings, semantic versioning, changelog and GitHub releases
+
+## Architecture
+
+```text
+┌──────────────────────────── Windows ────────────────────────────┐
+│  Desktop icon → hidden single-instance launcher                  │
+│      ├─ Next.js interface (127.0.0.1:3000)                       │
+│      └─ Python/FastAPI local engine (127.0.0.1:8765)             │
+│             └─ yt-dlp + FFmpeg → Downloads\Abbas Buddy           │
+└──────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────── Android ────────────────────────────┐
+│  Kotlin + Jetpack Compose app (com.abbasbuddy.app)               │
+│      └─ youtubedl-android (yt-dlp + FFmpeg on-device)            │
+│             └─ MediaStore → Downloads/Abbas Buddy                │
+└──────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────── Website ────────────────────────────┐
+│  Next.js product site on Vercel — downloads, guides, help        │
+│  (installed apps keep working even if the website is down)       │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+Key engineering decisions:
+
+- **Local-first engine instead of a cloud downloader** — avoids serverless
+  file-size, timeout, bandwidth and storage limits, and keeps the product
+  personal rather than a public downloading service.
+- **Invisible multi-strategy retries** — current yt-dlp extras, JavaScript
+  runtime (Deno/Node), PO-token provider preparation, player-client fallbacks,
+  format fallback chains and an automatic own-browser-session fallback, all
+  hidden behind one friendly status line.
+- **No-conflict Windows launcher** — CRLF-safe scripts, hidden single-instance
+  start, identity-checked ports, friendly message boxes instead of terminals,
+  and an installer that is safe to re-run.
+- **Shared product identity** — one name, one founder-sketch icon, one design
+  language (cream / orange / navy) across Windows, Android and web.
+
+## Tech Stack
+
+| Area | Technology |
+| --- | --- |
+| Windows interface | Next.js, React, TypeScript, Tailwind CSS |
+| Windows engine | Python, FastAPI, yt-dlp, FFmpeg, Deno |
+| Android app | Kotlin, Jetpack Compose, youtubedl-android, FFmpeg |
+| Website | Next.js, TypeScript, Vercel |
+| Installer / launcher | PowerShell, VBScript, Windows shortcuts (`.ico`) |
+| CI / releases | GitHub Actions (CI, Android APK build, release packaging) |
+| Shared contracts | TypeScript package (`packages/contracts`) |
+
+## Project Structure
+
+```text
+apps/
+  web/        Windows interface (Next.js)
+  helper/     Windows local download engine (Python/FastAPI)
+  android/    Standalone Android app (Kotlin/Jetpack Compose)
+  website/    Product website for Vercel (Next.js)
+packages/
+  contracts/  Shared TypeScript types and quality options
+scripts/      Windows installer, launcher, stop/uninstall, release packaging
+docs/         User guide, setup, architecture, troubleshooting, QA, product plan
+branding/     Founder sketch icon and brand assets
+```
+
+## Quality & Verification
+
+- **70 automated tests** for the Windows download engine (strategy ladder,
+  format fallbacks, error classification, queue behaviour, security boundaries)
+- Web and website: **lint clean, typecheck and production builds pass**
+- Windows scripts verified with a real PowerShell parser; batch files byte-checked
+  for CRLF line endings
+- Android APK built by GitHub Actions on every Android change
+- Live-tested on Windows 10: install, desktop-icon launch and real downloads
+
+## Releases
+
+Semantic versioning with a maintained [CHANGELOG](CHANGELOG.md).
+Current release: **v1.5.0** — complete Windows product, standalone Android app
+and product website.
+
+## Documentation
+
+- [User Guide](docs/USER_GUIDE.md) · [Setup on another laptop](docs/SETUP_OTHER_LAPTOP.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Product Plan](docs/PRODUCT_PLAN.md) · [QA Checklist](docs/QA_CHECKLIST.md)
+- [Android app guide](apps/android/README.md) · [Website guide](apps/website/README.md)
+
+## Responsible Use
+
+Abbas Buddy is a personal product, shared with people who request it. Please only
+download videos you own or have permission to save, for your own personal use.
+Private, deleted, or region/copyright-blocked videos cannot be downloaded, and
+the product does not bypass DRM, paywalls or other access controls.
+
+## Author
+
+Built by **Kian** ([@scrapyard333](https://github.com/scrapyard333)) — part of a
+public portfolio of development projects. The repository keeps its original
+name, `screenvault-downloader`, from the project's first version; the product
+was renamed to **Abbas Buddy** at v1.1.0.
+
+<div align="center">
+
+**Abbas Buddy** · Paste a link. Choose quality. Download. ·
+[website-ruddy-chi-60.vercel.app](https://website-ruddy-chi-60.vercel.app/)
+
+</div>
