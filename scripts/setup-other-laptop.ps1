@@ -1,7 +1,7 @@
 $ErrorActionPreference = "Stop"
 
 Write-Host "ScreenVault other-laptop setup" -ForegroundColor Cyan
-Write-Host "This script prepares the private helper. Pairing arrives in Step 4."
+Write-Host "This script prepares the private helper. Starting it prints a 6-digit pairing code."
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $helperDir = Join-Path $repoRoot "apps\helper"

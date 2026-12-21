@@ -44,11 +44,12 @@ scripts/     Windows setup/start helpers
 
 ## Current status
 
-`v0.1.0` foundation: repository structure, premium web shell, shared contracts,
-local-helper health/capabilities API, CI and versioning documents.
+`v0.2.0`: secure pairing between the web interface and the helper running on
+Kian's other laptop, plus authenticated real link analysis. The helper prints a
+6-digit code that expires after 10 minutes; analysis shows video/playlist
+metadata and the real available formats, including TV-compatible MP4 choices.
 
-Next step: secure pairing between the Vercel interface and the helper running
-on Kian's other laptop, followed by real link analysis.
+Next step: downloading with progress, pause, resume, cancel and retry.
 
 ## Versioning
 

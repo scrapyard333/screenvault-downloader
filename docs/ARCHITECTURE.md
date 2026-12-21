@@ -45,7 +45,7 @@ Keeping the work on Kian's other laptop is faster, free and private.
 ## Security boundaries
 
 - The helper listens on localhost only.
-- Pairing will use a short-lived code and a locally stored token.
+- Pairing uses a short-lived 6-digit code; the helper stores only a SHA-256 hash of the bearer token.
 - The web interface must never expose the helper to the public internet.
 - Secrets and downloaded media are excluded from Git.
 - Only videos Kian owns or is permitted/licensed to save should be downloaded.

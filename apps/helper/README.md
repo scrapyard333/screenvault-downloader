@@ -16,4 +16,6 @@ screenvault-helper
 
 Health check: `http://127.0.0.1:8765/health`
 
-Pairing, analysis and download jobs are added in later roadmap steps.
+On startup the helper prints a 6-digit pairing code valid for 10 minutes.
+Enter it in the web interface on the same laptop. Analysis requires the paired
+bearer token; downloading arrives in Step 5.

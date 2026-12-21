@@ -8,9 +8,19 @@ The format follows Keep a Changelog, and the project uses semantic versioning.
 
 ### Planned
 
-- Secure pairing between the web interface and the other-laptop helper
-- Real video analysis with available resolutions and formats
 - Download queue with progress controls
+
+## [0.2.0] - 2026-12-22
+
+### Added
+
+- Secure pairing with a 6-digit code that expires after 10 minutes, allows at
+  most five incorrect attempts, and stores only a SHA-256 hash of the token
+- Authenticated YouTube analysis for single videos and playlists
+- Real format list with resolution, FPS, size, container, codecs and
+  TV-compatible MP4 detection
+- Helper connection, pairing, analysis preview and format-selection UI
+- Private-network CORS preflight support for an allowed future Vercel origin
 
 ## [0.1.0] - 2026-12-21
 

@@ -1,6 +1,6 @@
 # Roadmap
 
-## Step 3 — Foundation (current)
+## Step 3 — Foundation
 
 - [x] Private monorepo structure
 - [x] Premium web interface shell
@@ -8,12 +8,14 @@
 - [x] Local-helper health/capabilities API
 - [x] Shared contracts, CI, changelog and setup documents
 
-## Step 4 — Pairing and analysis
+## Step 4 — Pairing and analysis (complete in v0.2.0)
 
-- [ ] Pair the Vercel interface with the helper on Kian's other laptop
-- [ ] Analyse a link and show title, thumbnail, duration and channel
-- [ ] List real formats with resolution, FPS, size, container and codecs
-- [ ] Validate links and handle unavailable/private/restricted videos clearly
+- [x] Pair the web interface with the helper on Kian's other laptop using a
+  short-lived 6-digit code and a hashed bearer token
+- [x] Analyse a link and show title, thumbnail, duration and channel
+- [x] List real formats with resolution, FPS, size, container and codecs
+- [x] Validate YouTube links and handle unavailable/private/restricted videos clearly
+- [x] Show playlist metadata and entry summaries
 
 ## Step 5 — Downloading
 
