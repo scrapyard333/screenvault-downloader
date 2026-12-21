@@ -12,7 +12,7 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - name: Build debug APK
         working-directory: apps/android
-        run: ./gradlew assembleDebug --stacktrace
+        run: chmod +x ./gradlew && ./gradlew assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: abbas-buddy-android-apk
