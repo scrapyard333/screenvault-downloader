@@ -20,6 +20,12 @@ $installRoot = Join-Path $env:LOCALAPPDATA "AbbasBuddy\app"
 $repoRoot = $sourceRoot
 $helperDir = Join-Path $repoRoot "apps\helper"
 
+# Log every setup run so any failure can be diagnosed exactly.
+$setupLogDir = Join-Path $HOME ".abbas-buddy\logs"
+New-Item -ItemType Directory -Force -Path $setupLogDir | Out-Null
+$script:SetupLog = Join-Path $setupLogDir "setup.log"
+try { Start-Transcript -Path $script:SetupLog -Force | Out-Null } catch {}
+
 function Stop-Friendly {
     param([string]$Message)
     Write-Host ""
@@ -27,6 +33,8 @@ function Stop-Friendly {
     Write-Host "Nothing is broken. Close this PowerShell window, open a new one"
     Write-Host "in the Abbas Buddy folder, and run the installer again:"
     Write-Host "  powershell -ExecutionPolicy Bypass -File .\scripts\Install-AbbasBuddy.ps1"
+    Write-Host "Details were saved to: $script:SetupLog"
+    try { Stop-Transcript | Out-Null } catch {}
     exit 1
 }
 
@@ -505,3 +513,4 @@ else {
     Write-Host "Done. Abbas Buddy is opening - paste a link and download." -ForegroundColor Green
     Start-Process -FilePath (Join-Path $env:SystemRoot "System32\wscript.exe") -ArgumentList "`"$(Join-Path $repoRoot 'scripts\AbbasBuddy.vbs')`"" -WorkingDirectory $repoRoot
 }
+try { Stop-Transcript | Out-Null } catch {}

@@ -59,6 +59,9 @@ begin
         ResultCode) or (ResultCode <> 0) then
       MsgBox('Abbas Buddy files are installed, but first-time setup did not ' +
         'finish. Please run AbbasBuddySetup.exe once more; your settings ' +
-        'and downloads are preserved.', mbError, MB_OK);
+        'and downloads are preserved.' + #13#10#13#10 +
+        'Details were saved to:' + #13#10 +
+        ExpandConstant('{userprofile}\.abbas-buddy\logs\setup.log'),
+        mbError, MB_OK);
   end;
 end;
