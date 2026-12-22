@@ -52,16 +52,18 @@ for the Windows and Android downloads with step-by-step installation guides.
 
 ### Windows
 
-1. Download and unzip the Windows package.
-2. Double-click **Install Abbas Buddy** — it installs everything required,
+1. Click **Download for Windows** — `AbbasBuddySetup.exe` downloads directly,
+   ready to install. There is no zip file and nothing to unzip.
+2. Double-click **AbbasBuddySetup.exe** — it installs everything required,
    creates the founder-icon desktop shortcut, and opens Abbas Buddy.
-3. After setup, the zip and extracted folder can be deleted safely; Abbas Buddy
+3. After setup, the installer file can be deleted safely; Abbas Buddy
    lives in its own permanent location (`%LOCALAPPDATA%\AbbasBuddy\app`).
 4. Every day after that: double-click the **Abbas Buddy** desktop icon.
 
 ### Android
 
-1. Download the APK to the phone and tap it.
+1. Click **Download for Android** — `AbbasBuddy.apk` downloads directly to
+   the phone, ready to install. Tap it.
 2. Allow **Install unknown apps** once, then tap **Install**.
 3. Open Abbas Buddy, paste a link (or Share from YouTube), choose quality, download.
 

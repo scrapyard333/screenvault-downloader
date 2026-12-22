@@ -13,15 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-      - name: Build clean release zip
-        run: |
-          chmod +x scripts/package-release.sh
-          ./scripts/package-release.sh
+      # No zip download for visitors: the Windows Installer and Android APK
+      # workflows attach AbbasBuddySetup.exe and AbbasBuddy.apk directly to
+      # this release. This job only creates the release with notes.
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: abbas-buddy-v*.zip
           generate_release_notes: true

@@ -1,0 +1,43 @@
+name: Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+    paths:
+      - "installer/**"
+      - "scripts/**"
+      - "apps/web/**"
+      - "apps/helper/**"
+      - "packages/**"
+      - ".github/workflows/windows-installer.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage Windows payload
+        shell: pwsh
+        run: ./scripts/stage-windows-payload.ps1
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+      - name: Build AbbasBuddySetup.exe
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installer\AbbasBuddy.iss
+          if (-not (Test-Path build\AbbasBuddySetup.exe)) { throw "AbbasBuddySetup.exe was not created" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AbbasBuddySetup
+          path: build/AbbasBuddySetup.exe
+      - name: Attach installer to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/AbbasBuddySetup.exe

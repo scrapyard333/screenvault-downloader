@@ -6,8 +6,8 @@ Fixed in **v1.3.1**. YouTube now requires a JavaScript runtime, a
 challenge solver and often a proof-of-origin token; without them the
 video page reads fine but the file itself is refused (HTTP 403).
 
-1. Extract `abbas-buddy-v1.3.1.zip` over the same folder, choose
-   **Replace files**, and run the installer **once**. It installs Deno,
+1. Download `AbbasBuddySetup.exe` from the website and run it **once**
+   (ready to install, nothing to unzip). It installs Deno,
    updates the download engine to the latest version and prepares the
    YouTube access helper invisibly.
 2. Double-click the Abbas Buddy icon and press **Try again** on the
@@ -29,13 +29,8 @@ at all.
 Recovery, once:
 
 1. Close **all** terminal/PowerShell windows.
-2. Extract `abbas-buddy-v1.3.1.zip` over the same folder and choose
-   **Replace files**.
-3. Open PowerShell in that folder and run the installer **once**:
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\scripts\Install-AbbasBuddy.ps1
-   ```
+2. Download `AbbasBuddySetup.exe` from the website and double-click it
+   **once** (nothing to unzip).
 
 4. When it finishes, Abbas Buddy opens by itself. From then on, only
    double-click the **Abbas Buddy** desktop icon.
@@ -69,7 +64,7 @@ Microsoft Store..." followed by a `.venv\Scripts\python.exe`
 ObjectNotFound error.
 
 - Use **Abbas Buddy v1.3.0 or newer** and run the installer again in the
-  same extracted folder. It detects real Python, installs Python 3.12 if
+  installer. It detects real Python, installs Python 3.12 if
   needed, cleans up the half-created `.venv`, and continues. You do not
   need to uninstall FFmpeg or Node.js.
 - If it asks you to close and reopen PowerShell, do that and run the same

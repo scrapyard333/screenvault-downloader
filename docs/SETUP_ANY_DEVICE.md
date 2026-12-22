@@ -4,15 +4,18 @@ Abbas Buddy is one product with a separate setup per device. Each
 device works completely by itself - laptop and mobile are never
 connected to each other, and there is no QR code.
 
-## Laptop (Windows) - available now, v1.4.0
+Downloads are ready-to-install files, never zip files: nothing to unzip.
 
-See [`SETUP_OTHER_LAPTOP.md`](SETUP_OTHER_LAPTOP.md). In short: extract
-the zip to Documents, run the installer once in PowerShell, then only
+## Laptop (Windows)
+
+See [`SETUP_OTHER_LAPTOP.md`](SETUP_OTHER_LAPTOP.md). In short: download
+`AbbasBuddySetup.exe` from the website, double-click it once, then only
 double-click the **Abbas Buddy** desktop icon. No terminal opens in
 daily use.
 
-## Mobile - separate app, coming later
+## Mobile (Android)
 
-The mobile version will be its own standalone Abbas Buddy app that
-downloads directly on the phone. It will not need the laptop, Wi-Fi
-sharing, or any code. It is not part of this laptop release.
+Download `AbbasBuddy.apk` from the website to the phone, tap it, allow
+**Install unknown apps** once if Android asks, then tap **Install**.
+Open Abbas Buddy and paste a link - or Share from YouTube to Abbas
+Buddy. It downloads directly on the phone and needs no laptop.

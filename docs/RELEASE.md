@@ -27,21 +27,10 @@ keeps its original name, `scrapyard333/screenvault-downloader`.
            scripts/install-screenvault.sh scripts/start-screenvault.sh
    ```
 
-4. Build a clean zip locally if wanted:
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\scripts\package-release.ps1
-   ```
-
-   or `./scripts/package-release.sh`. The version is read from
-   `package.json`, or pass it explicitly
-   (`./scripts/package-release.sh 1.2.0` /
-   `package-release.ps1 -Version 1.2.0`). The zip is named
-   `abbas-buddy-v<version>.zip` (for example `abbas-buddy-v1.2.0.zip`) and
-   excludes dependencies, virtual environments, build output, old zips,
-   secrets (`.env`, tokens), local state (`~/.abbas-buddy` /
-   `~/.screenvault` style folders, state/pairing JSON, logs) and downloaded
-   media. Spot-check the zip contents before publishing.
+4. Visitor downloads are ready-to-install files, never zip files:
+   `AbbasBuddySetup.exe` (Windows, Inno Setup - see
+   `installer/AbbasBuddy.iss`) and `AbbasBuddy.apk` (Android). GitHub
+   Actions builds both; do not publish a zip as the website download.
 
 5. Walk through `docs/QA_CHECKLIST.md` on the real laptop + phone,
    especially Simple Mode: fresh install opens connected with no code,
@@ -58,19 +47,15 @@ git tag v1.2.0
 git push origin v1.2.0
 ```
 
-Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds the
-clean `abbas-buddy-v<version>.zip` (its `abbas-buddy-v*.zip` glob matches
-`abbas-buddy-v1.2.0.zip`) and attaches it to a GitHub Release. The
-repository stays private, so only signed-in authorised users can download
-it.
+Pushing a `v*` tag creates the GitHub Release and the Windows Installer /
+Android APK workflows attach `AbbasBuddySetup.exe` and `AbbasBuddy.apk`
+directly to it. Website buttons point at those release assets (or the
+`NEXT_PUBLIC_*_DOWNLOAD_URL` overrides in Vercel).
 
 ## Updating an installed copy
 
-Download the new release zip, unzip it over the old folder (or pull with
-Git), then run the installer once more
-(`powershell -ExecutionPolicy Bypass -File .\scripts\Install-AbbasBuddy.ps1`
-on Windows). It opens Abbas Buddy already connected when it finishes — no
-code to type; scan the Settings QR code to add the phone. Connections,
+Download the new `AbbasBuddySetup.exe` and double-click it once (nothing
+to unzip). It opens Abbas Buddy already connected when it finishes. Connections,
 settings, queue and history are stored outside the project folder and are
 kept (migrated automatically from `~/.screenvault` to `~/.abbas-buddy`).
 The installer creates the **Abbas Buddy** desktop shortcut and removes the
