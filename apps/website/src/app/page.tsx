@@ -1,6 +1,6 @@
 import Image from "next/image";
 
-const VERSION = "1.5.0";
+const VERSION = "1.5.1";
 const WINDOWS_URL =
   process.env.NEXT_PUBLIC_WINDOWS_DOWNLOAD_URL ||
   "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.1/AbbasBuddySetup.exe";
