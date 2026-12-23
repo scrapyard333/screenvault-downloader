@@ -1,12 +1,12 @@
 import Image from "next/image";
 
-const VERSION = "1.5.2";
+const VERSION = "1.5.3";
 const WINDOWS_URL =
   process.env.NEXT_PUBLIC_WINDOWS_DOWNLOAD_URL ||
-  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.2/AbbasBuddySetup.exe";
+  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.3/abbas-buddy-v1.5.3.zip";
 const ANDROID_URL =
   process.env.NEXT_PUBLIC_ANDROID_DOWNLOAD_URL ||
-  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.2/AbbasBuddy.apk";
+  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.3/AbbasBuddy.apk";
 
 const features = [
   ["🎬", "Any public video", "Cartoons, naats, lectures, family videos — paste the link and Abbas Buddy handles the rest automatically."],
@@ -24,10 +24,10 @@ const faqs: [string, string][] = [
    "1080p + TV-compatible MP4 is recommended for almost everything. Choose 720p for a smaller file, Maximum quality for the absolute best picture (older TVs may refuse it), or Audio only for just the sound."],
   ["Where do my videos go?",
    "On Windows: Downloads → Abbas Buddy. On Android: Downloads → Abbas Buddy. You can change the Windows folder in Settings."],
-  ["Can I delete AbbasBuddySetup.exe after Windows setup?",
-   "Yes. Abbas Buddy installs itself to a permanent safe place on your laptop. After setup, delete the installer file freely — the desktop icon, your settings and your videos all keep working."],
+  ["Can I delete the zip after Windows setup?",
+   "Yes. Abbas Buddy installs itself to a permanent safe place on your laptop. After setup, delete the zip and extracted folder freely — the desktop icon, your settings and your videos all keep working."],
   ["The desktop icon does nothing / Abbas Buddy does not open",
-   "Double-click the icon once and wait a few seconds — it starts quietly and opens your browser. Clicking again is safe; it never starts duplicates. If it still does not open, run AbbasBuddySetup.exe once more; your settings and downloads are preserved."],
+   "Double-click the icon once and wait a few seconds — it starts quietly and opens your browser. Clicking again is safe; it never starts duplicates. If it still does not open, double-click Install Abbas Buddy in the extracted folder once more; your settings and downloads are preserved."],
   ["Android says “Install unknown apps” or blocks the install",
    "That is normal for apps installed outside the Play Store. Tap Settings on that message, allow installs from your browser or Files app once, go back, and tap Install. You only do this once."],
   ["Do I need the website to keep using Abbas Buddy?",
@@ -151,10 +151,10 @@ export default function Home() {
             <h2>Install on Windows laptop</h2>
             <p className="lead">One-time setup, about a few minutes. After that, only the desktop icon.</p>
             <Steps items={[
-              ["Download AbbasBuddySetup.exe", "Press <strong>Download for Windows</strong> above. The ready-to-install file <strong>AbbasBuddySetup.exe</strong> downloads directly to your Downloads folder — nothing to unzip."],
-              ["Double-click AbbasBuddySetup.exe", "That is all. It installs everything Abbas Buddy needs, creates the sketch-icon shortcut on your desktop, and opens Abbas Buddy for you. Keep the laptop connected to the internet during this first setup. No PowerShell, no commands. If Windows shows a blue protection message, tap <strong>More info → Run anyway</strong>."],
+              ["Download the Abbas Buddy zip", "Press <strong>Download for Windows</strong> above. One zip file (about 2 MB) downloads to your Downloads folder. It contains the complete Abbas Buddy for Windows."],
+              ["Unzip it, double-click Install Abbas Buddy", "Right-click the zip, choose <strong>Extract All</strong>, open the extracted folder and double-click \"Install Abbas Buddy\". That is all: it sets everything up, adds the Abbas Buddy icon to your desktop and opens Abbas Buddy for you. Keep internet on during this first setup. No commands, no blue protection screen."],
               ["Download your first video", "Paste a link, keep <strong>1080p + TV-compatible MP4</strong>, press <strong>Download</strong>. Your video is saved in <code>Downloads\\Abbas Buddy</code>."],
-              ["Every day after that", "Double-click the <strong>Abbas Buddy</strong> icon on your desktop. It opens directly, already ready. You may safely delete AbbasBuddySetup.exe — Abbas Buddy lives in its own permanent place now."],
+              ["Every day after that", "Double-click the <strong>Abbas Buddy</strong> icon on your desktop. It opens directly, already ready. You may safely delete the zip and extracted folder after setup."],
             ]} />
             <p className="small" style={{ marginTop: 16 }}>
               To stop: Start Menu → Abbas Buddy → Stop Abbas Buddy. To uninstall: Start Menu → Abbas Buddy → Uninstall Abbas Buddy (your videos and settings are kept by default).
