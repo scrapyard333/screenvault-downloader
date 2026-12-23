@@ -390,7 +390,8 @@ try {
     $lockHash = (Get-FileHash -LiteralPath $lockFile -Algorithm SHA256).Hash
     $markerFile = Join-Path $repoRoot "node_modules\.abbas-buddy-lock-hash"
     $nextBin = Join-Path $repoRoot "node_modules\next\dist\bin\next"
-    $packagesCurrent = (Test-Path -LiteralPath $nextBin) -and
+    $contractsPkg = Join-Path $repoRoot "node_modules\@screenvault\contracts\package.json"
+$packagesCurrent = (Test-Path -LiteralPath $nextBin) -and (Test-Path -LiteralPath $contractsPkg) -and
         (Test-Path -LiteralPath $markerFile) -and
         ((Get-Content -LiteralPath $markerFile -Raw -ErrorAction SilentlyContinue).Trim() -eq $lockHash)
     if ($packagesCurrent) {
