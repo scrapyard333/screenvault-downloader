@@ -6,7 +6,7 @@ const WINDOWS_URL =
   "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.3/abbas-buddy-v1.5.3.zip";
 const ANDROID_URL =
   process.env.NEXT_PUBLIC_ANDROID_DOWNLOAD_URL ||
-  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.3/AbbasBuddy.apk";
+  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.4/AbbasBuddy.apk";
 
 const features = [
   ["🎬", "Any public video", "Cartoons, naats, lectures, family videos — paste the link and Abbas Buddy handles the rest automatically."],
