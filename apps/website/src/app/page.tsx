@@ -151,7 +151,7 @@ export default function Home() {
             <h2>Install on Windows laptop</h2>
             <p className="lead">One-time setup, about a few minutes. After that, only the desktop icon.</p>
             <Steps items={[
-              ["Download the Abbas Buddy zip", "Press <strong>Download for Windows</strong> above. One zip file (about 2 MB) downloads to your Downloads folder. It contains the complete Abbas Buddy for Windows."],
+              ["Download the Abbas Buddy zip", "Press <strong>Download for Windows</strong> above. One zip file (about 10 MB) downloads to your Downloads folder. It contains the complete Abbas Buddy for Windows."],
               ["Unzip it, double-click Install Abbas Buddy", "Right-click the zip, choose <strong>Extract All</strong>, open the extracted folder and double-click \"Install Abbas Buddy\". That is all: it sets everything up, adds the Abbas Buddy icon to your desktop and opens Abbas Buddy for you. Keep internet on during this first setup. No commands, no blue protection screen."],
               ["Download your first video", "Paste a link, keep <strong>1080p + TV-compatible MP4</strong>, press <strong>Download</strong>. Your video is saved in <code>Downloads\\Abbas Buddy</code>."],
               ["Every day after that", "Double-click the <strong>Abbas Buddy</strong> icon on your desktop. It opens directly, already ready. You may safely delete the zip and extracted folder after setup."],
