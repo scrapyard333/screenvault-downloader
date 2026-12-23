@@ -8,7 +8,7 @@
 
 **A personal, cross-platform video downloader for Windows and Android — built to be simple enough for anyone, and reliable enough for everyday use.**
 
-[![Version](https://img.shields.io/badge/version-1.5.0-orange)](#releases)
+[![Version](https://img.shields.io/badge/version-1.5.1-orange)](#releases)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows&logoColor=white)](#windows)
 [![Android](https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white)](#android)
 [![Website](https://img.shields.io/badge/website-live-000000?logo=vercel&logoColor=white)](https://website-ruddy-chi-60.vercel.app/)
@@ -157,7 +157,7 @@ branding/     Founder sketch icon and brand assets
 ## Releases
 
 Semantic versioning with a maintained [CHANGELOG](CHANGELOG.md).
-Current release: **v1.5.0** — complete Windows product, standalone Android app
+Current release: **v1.5.1** — complete Windows product, standalone Android app
 and product website.
 
 ## Documentation
