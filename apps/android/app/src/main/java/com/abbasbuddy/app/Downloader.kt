@@ -4,7 +4,12 @@ import android.content.Context
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
 import java.util.UUID
@@ -17,6 +22,25 @@ data class Job(
     var progress: Float = 0f, var detail: String = "", var fileName: String = ""
 )
 
+object Engine {
+    @Volatile var ready = false; private set
+    @Volatile var error: String = ""; private set
+    private val mutex = Mutex()
+    suspend fun ensure(context: Context): Result<Unit> {
+        if (ready) return Result.success(Unit)
+        return mutex.withLock {
+            if (ready) return@withLock Result.success(Unit)
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    YoutubeDL.getInstance().init(context.applicationContext)
+                    runCatching { FFmpeg.getInstance().init(context.applicationContext) }
+                    ready = true; error = ""
+                }.onFailure { error = it.message ?: it.javaClass.simpleName }
+            }
+        }
+    }
+}
+
 object Downloader {
     fun formatFor(height: Int, mode: Mode): String = when (mode) {
         Mode.TV -> "bestvideo[height<=$height][vcodec^=avc1]+bestaudio[ext=m4a]/best[height<=$height][ext=mp4]/best[height<=$height]/best"
@@ -24,8 +48,13 @@ object Downloader {
         Mode.AUDIO -> "bestaudio[ext=m4a]/bestaudio/best"
     }
 
-    suspend fun download(context: Context, job: Job, subtitles: Boolean, onUpdate: () -> Unit): Result<String> =
-        runCatching {
+    suspend fun download(context: Context, job: Job, subtitles: Boolean, onUpdate: () -> Unit): Result<String> {
+        Engine.ensure(context).onFailure {
+            job.state = "Failed"
+            job.detail = "Download engine could not start on this phone. Restart the app and try again."
+            onUpdate(); return Result.failure(it)
+        }
+        return runCatching {
             val workDir = File(context.getExternalFilesDir(Environment.DIRECTORY_MOVIES), "AbbasBuddy").apply { mkdirs() }
             val strategies = listOf<String?>(null, "tv,android_vr", "mweb,web_safari", "web_embedded,android,ios")
             var lastError: Throwable? = null
@@ -72,6 +101,7 @@ object Downloader {
             }
             throw lastError ?: IllegalStateException("Download failed")
         }
+    }
 
     private fun saveToDownloads(context: Context, file: File): String {
         val mime = when (file.extension.lowercase()) {

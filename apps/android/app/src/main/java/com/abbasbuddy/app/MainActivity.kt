@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,7 +59,7 @@ fun App(sharedLink: String) {
     var tab by remember { mutableStateOf(0) }
     var url by remember { mutableStateOf(sharedLink) }
     var height by remember { mutableIntStateOf(prefs.getInt("height", 1080)) }
-    var mode by remember { mutableStateOf(Mode.valueOf(prefs.getString("mode", "TV") ?: "TV")) }
+    var mode by remember { mutableStateOf(runCatching { Mode.valueOf(prefs.getString("mode", "TV") ?: "TV") }.getOrDefault(Mode.TV)) }
     var subtitles by remember { mutableStateOf(prefs.getBoolean("subs", true)) }
     var rights by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -112,12 +110,17 @@ fun App(sharedLink: String) {
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.mipmap.ic_launcher), "Abbas Buddy",
-                    Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)))
+                // NOTE: never painterResource() the adaptive-icon XML
+                // (mipmap-anydpi-v26) in Compose: it throws at runtime and
+                // crashed the app on open. Draw a simple brand badge instead.
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Navy),
+                    contentAlignment = Alignment.Center) {
+                    Text("AB", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                }
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text("Abbas Buddy", fontSize = 22.sp, fontWeight = FontWeight.Black)
-                    Text("Private downloader · v1.5.0", color = Color.Gray, fontSize = 13.sp)
+                    Text("Private downloader · v1.5.4", color = Color.Gray, fontSize = 13.sp)
                 }
             }
             if (message.isNotBlank()) {
@@ -245,6 +248,7 @@ fun App(sharedLink: String) {
                         updating = true
                         scope.launch {
                             val ok = withContext(Dispatchers.IO) {
+                                Engine.ensure(context)
                                 runCatching {
                                     YoutubeDL.getInstance().updateYoutubeDL(context,
                                         YoutubeDL.UpdateChannel._STABLE)
