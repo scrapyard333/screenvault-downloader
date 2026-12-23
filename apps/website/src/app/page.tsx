@@ -152,9 +152,9 @@ export default function Home() {
             <p className="lead">One-time setup, about a few minutes. After that, only the desktop icon.</p>
             <Steps items={[
               ["Download the Abbas Buddy zip", "Press <strong>Download for Windows</strong> above. One zip file (about 10 MB) downloads to your Downloads folder. It contains the complete Abbas Buddy for Windows."],
-              ["Unzip it, double-click Install Abbas Buddy", "Right-click the zip, choose <strong>Extract All</strong>, open the extracted folder and double-click \"Install Abbas Buddy\". That is all: it sets everything up, adds the Abbas Buddy icon to your desktop and opens Abbas Buddy for you. Keep internet on during this first setup. No commands, no blue protection screen."],
+              ["Unzip it, double-click Install Abbas Buddy", "Right-click the zip, choose Extract All, open the extracted folder and double-click \"Install Abbas Buddy\", then click Run if Windows asks. Wait a while for the terminal setup to finish — it does everything by itself. After that, Abbas Buddy is added as a shortcut on your desktop and opens directly in your browser, ready to use. Keep internet on during this first setup."],
               ["Download your first video", "Paste a link, keep <strong>1080p + TV-compatible MP4</strong>, press <strong>Download</strong>. Your video is saved in <code>Downloads\\Abbas Buddy</code>."],
-              ["Every day after that", "Double-click the <strong>Abbas Buddy</strong> icon on your desktop. It opens directly, already ready. You may safely delete the zip and extracted folder after setup."],
+              ["Every day after that", "Whenever you want to use Abbas Buddy, double-click the Abbas Buddy icon on your desktop — it opens directly in your browser, already ready. After setup you may delete the downloaded zip and extracted folder."],
             ]} />
             <p className="small" style={{ marginTop: 16 }}>
               To stop: Start Menu → Abbas Buddy → Stop Abbas Buddy. To uninstall: Start Menu → Abbas Buddy → Uninstall Abbas Buddy (your videos and settings are kept by default).
