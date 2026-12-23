@@ -3,10 +3,10 @@ import Image from "next/image";
 const VERSION = "1.5.0";
 const WINDOWS_URL =
   process.env.NEXT_PUBLIC_WINDOWS_DOWNLOAD_URL ||
-  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.0/AbbasBuddySetup.exe";
+  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.1/AbbasBuddySetup.exe";
 const ANDROID_URL =
   process.env.NEXT_PUBLIC_ANDROID_DOWNLOAD_URL ||
-  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.0/AbbasBuddy.apk";
+  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.1/AbbasBuddy.apk";
 
 const features = [
   ["🎬", "Any public video", "Cartoons, naats, lectures, family videos — paste the link and Abbas Buddy handles the rest automatically."],
