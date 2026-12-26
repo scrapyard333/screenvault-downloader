@@ -383,11 +383,20 @@ def build_ydl_options(
         format_selector = f"{format_id}/bestaudio/best" if format_id else "bestaudio[acodec^=mp4a]/bestaudio/best"
     elif format_id:
         # The chosen format may already contain audio; fall back to it alone.
-        format_selector = f"{format_id}+bestaudio/{format_id}"
-    elif mode == "tv-mp4" and level == 0:
+        if mode == "tv-mp4":
+            # TV/LCDs drop Opus-in-MP4 audio: force AAC, copy video untouched.
+            format_selector = (f"{format_id}+bestaudio[acodec^=mp4a]"
+                               f"/{format_id}+bestaudio[ext=m4a]/{format_id}")
+        else:
+            format_selector = f"{format_id}+bestaudio/{format_id}"
+    elif mode == "tv-mp4":
+        # Every retry level keeps H.264 + AAC only; no unrestricted
+        # fallback may silently produce Opus audio a TV cannot play.
         format_selector = (
             f"bestvideo[height<={height}][vcodec^=avc1]+bestaudio[acodec^=mp4a]"
-            f"/best[height<={height}][ext=mp4]/best[height<={height}]"
+            f"/bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]"
+            f"/best[height<={height}][vcodec^=avc1][acodec^=mp4a]"
+            f"/best[height<={height}][ext=mp4]"
         )
     elif mode == "maximum" and level == 0:
         format_selector = f"bestvideo[height<={height}]+bestaudio/best[height<={height}]"
