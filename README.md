@@ -8,11 +8,11 @@
 
 **A personal, cross-platform video downloader for Windows and Android — built to be simple enough for anyone, and reliable enough for everyday use.**
 
-[![Version](https://img.shields.io/badge/version-1.5.3-orange)](#releases)
+[![Version](https://img.shields.io/badge/version-1.6.0-orange)](#releases)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows&logoColor=white)](#windows)
 [![Android](https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white)](#android)
 [![Website](https://img.shields.io/badge/website-live-000000?logo=vercel&logoColor=white)](https://website-ruddy-chi-60.vercel.app/)
-[![Tests](https://img.shields.io/badge/helper_tests-70_passing-brightgreen)](#quality--verification)
+[![Tests](https://img.shields.io/badge/helper_tests-71_passing-brightgreen)](#quality--verification)
 
 **[🌐 Live Website](https://website-ruddy-chi-60.vercel.app/)** ·
 **[⬇ Download](#download)** ·
@@ -52,13 +52,14 @@ for the Windows and Android downloads with step-by-step installation guides.
 
 ### Windows
 
-1. Click **Download for Windows** — `AbbasBuddySetup.exe` downloads directly,
-   ready to install. There is no zip file and nothing to unzip.
-2. Double-click **AbbasBuddySetup.exe** — it installs everything required,
-   creates the founder-icon desktop shortcut, and opens Abbas Buddy.
-3. After setup, the installer file can be deleted safely; Abbas Buddy
+1. Click **Download for Windows** — one zip file (about 5 MB) downloads.
+2. Right-click the zip, choose **Extract All**, open the extracted folder and
+   double-click **Install Abbas Buddy**, then click **Run** if Windows asks.
+3. Wait for the one-time setup to finish by itself (keep internet on). It
+   creates the founder-icon desktop shortcut and opens Abbas Buddy.
+4. After setup, delete the zip and extracted folder freely; Abbas Buddy
    lives in its own permanent location (`%LOCALAPPDATA%\AbbasBuddy\app`).
-4. Every day after that: double-click the **Abbas Buddy** desktop icon.
+5. Every day after that: double-click the **Abbas Buddy** desktop icon.
 
 ### Android
 
@@ -157,7 +158,7 @@ branding/     Founder sketch icon and brand assets
 ## Releases
 
 Semantic versioning with a maintained [CHANGELOG](CHANGELOG.md).
-Current release: **v1.5.3** — complete Windows product, standalone Android app
+Current release: **v1.6.0** — complete Windows product, standalone Android app
 and product website.
 
 ## Documentation
