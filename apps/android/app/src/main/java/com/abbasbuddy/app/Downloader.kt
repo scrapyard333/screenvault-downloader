@@ -43,7 +43,7 @@ object Engine {
 
 object Downloader {
     fun formatFor(height: Int, mode: Mode): String = when (mode) {
-        Mode.TV -> "bestvideo[height<=$height][vcodec^=avc1]+bestaudio[ext=m4a]/best[height<=$height][ext=mp4]/best[height<=$height]/best"
+        Mode.TV -> "bestvideo[height<=$height][vcodec^=avc1]+bestaudio[acodec^=mp4a]/bestvideo[height<=$height][ext=mp4]+bestaudio[ext=m4a]/best[height<=$height][vcodec^=avc1][acodec^=mp4a]/best[height<=$height][ext=mp4]"
         Mode.MAX -> "bestvideo[height<=$height]+bestaudio/best[height<=$height]/best"
         Mode.AUDIO -> "bestaudio[ext=m4a]/bestaudio/best"
     }
