@@ -9,6 +9,18 @@ The format follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-27
+
+- TV audio fix: TV-compatible MP4 now forces AAC audio in the exact-resolution
+  path and at every retry level on Windows and Android. Previously unrestricted
+  best audio (usually Opus) could be merged into the MP4, which laptops/phones
+  play but TVs/LCDs show with no sound. Video stream and resolution unchanged.
+- Android interface redesign: founder-branded gradient header, clear quality
+  mode cards with plain-language descriptions, recommended 1080p marked.
+- Windows setup: Deno install is now truly best-effort; if it fails, setup
+  continues with Node.js instead of stopping.
+- README corrected to the simple Windows zip route.
+
 ## [1.5.0] - 2026-12-22
 
 - Complete Windows product: installs to a permanent location, double-click installer, uninstall option. Zip/extracted folder can be deleted safely after setup.
