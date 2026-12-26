@@ -37,7 +37,7 @@ def test_strategy_format_fallback_chain(tmp_path):
     settings = _settings(tmp_path)
     level0 = downloads.build_ydl_options(
         _job(), settings, lambda s: None, strategy=downloads.DOWNLOAD_STRATEGIES[0])
-    assert level0["format"].startswith("137+bestaudio")
+    assert level0["format"].startswith("137+bestaudio[acodec^=mp4a]")
 
     level1 = downloads.build_ydl_options(
         _job(), settings, lambda s: None, strategy=downloads.DOWNLOAD_STRATEGIES[2])
