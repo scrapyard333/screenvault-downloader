@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://website-ruddy-chi-60.vercel.app"),
   title: "Abbas Buddy — Your personal video downloader",
   description:
     "Abbas Buddy for Windows and Android. Paste a link, choose quality up to 1080p TV-compatible MP4, and download. Simple, personal, no complexity.",
