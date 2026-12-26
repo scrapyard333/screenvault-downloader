@@ -7,7 +7,10 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,7 +22,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -109,19 +115,21 @@ fun App(sharedLink: String) {
         }
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                // NOTE: never painterResource() the adaptive-icon XML
-                // (mipmap-anydpi-v26) in Compose: it throws at runtime and
-                // crashed the app on open. Draw a simple brand badge instead.
-                Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Navy),
-                    contentAlignment = Alignment.Center) {
-                    Text("AB", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
+            // Frameless founder portrait (plain drawable PNG). Never load the
+            // adaptive-icon XML in Compose: that crashed v1.5.3 on open.
+            Row(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(24.dp))
+                    .background(Brush.horizontalGradient(listOf(Navy, Accent)))
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Abbas Buddy", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    Text("Paste. Choose. Download.", color = Color(0xFFFFE8D6), fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold)
+                    Text("Private downloader · v1.6.0", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
                 }
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Abbas Buddy", fontSize = 22.sp, fontWeight = FontWeight.Black)
-                    Text("Private downloader · v1.5.4", color = Color.Gray, fontSize = 13.sp)
-                }
+                Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = "Abbas Buddy",
+                    modifier = Modifier.size(74.dp).clip(RoundedCornerShape(18.dp)),
+                    contentScale = ContentScale.Crop)
             }
             if (message.isNotBlank()) {
                 Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -156,21 +164,36 @@ fun App(sharedLink: String) {
                                     listOf(2160, 1440, 1080, 720).forEach { h ->
                                         FilterChip(height == h, { height = h
                                             prefs.edit().putInt("height", h).apply() },
-                                            label = { Text("${h}p") })
+                                            label = { Text("${h}p" + if (h == 1080) " ★" else "", fontWeight = FontWeight.Bold) })
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(480, 360).forEach { h ->
                                         FilterChip(height == h, { height = h
                                             prefs.edit().putInt("height", h).apply() },
-                                            label = { Text("${h}p") })
+                                            label = { Text("${h}p" + if (h == 1080) " ★" else "", fontWeight = FontWeight.Bold) })
                                     }
                                 }
                                 Mode.entries.forEach { m ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        RadioButton(mode == m, { mode = m
+                                    val selected = mode == m
+                                    val desc = when (m) {
+                                        Mode.TV -> "Best for TV, LCD and older screens · H.264 + AAC sound"
+                                        Mode.MAX -> "Absolute best picture · larger file, older TVs may refuse"
+                                        Mode.AUDIO -> "Sound only · small M4A file"
+                                    }
+                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                            .background(if (selected) Color(0xFFFFE8D6) else Color(0xFFFFFBF5))
+                                            .border(1.5.dp, if (selected) Accent else Color(0xFFE7DDD2), RoundedCornerShape(16.dp))
+                                            .clickable { mode = m; prefs.edit().putString("mode", m.name).apply() }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        RadioButton(selected, { mode = m
                                             prefs.edit().putString("mode", m.name).apply() })
-                                        Text(m.label + if (m == Mode.TV) " (recommended)" else "")
+                                        Column {
+                                            Text(m.label + if (m == Mode.TV) "  ★ Recommended" else "",
+                                                fontWeight = FontWeight.Bold)
+                                            Text(desc, color = Color.DarkGray, fontSize = 12.sp)
+                                        }
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
