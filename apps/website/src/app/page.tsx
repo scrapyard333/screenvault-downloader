@@ -1,12 +1,12 @@
 import Image from "next/image";
 
-const VERSION = "1.5.3";
+const VERSION = "1.6.0";
 const WINDOWS_URL =
   process.env.NEXT_PUBLIC_WINDOWS_DOWNLOAD_URL ||
-  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.3/abbas-buddy-v1.5.3.zip";
+  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.6.0/abbas-buddy-v1.6.0.zip";
 const ANDROID_URL =
   process.env.NEXT_PUBLIC_ANDROID_DOWNLOAD_URL ||
-  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.5.4/AbbasBuddy.apk";
+  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.6.0/AbbasBuddy.apk";
 
 const features = [
   ["🎬", "Any public video", "Cartoons, naats, lectures, family videos — paste the link and Abbas Buddy handles the rest automatically."],
@@ -151,7 +151,7 @@ export default function Home() {
             <h2>Install on Windows laptop</h2>
             <p className="lead">One-time setup, about a few minutes. After that, only the desktop icon.</p>
             <Steps items={[
-              ["Download the Abbas Buddy zip", "Press <strong>Download for Windows</strong> above. One zip file (about 10 MB) downloads to your Downloads folder. It contains the complete Abbas Buddy for Windows."],
+              ["Download the Abbas Buddy zip", "Press <strong>Download for Windows</strong> above. One zip file (about 5 MB) downloads to your Downloads folder. It contains the complete Abbas Buddy for Windows."],
               ["Unzip it, double-click Install Abbas Buddy", "Right-click the zip, choose Extract All, open the extracted folder and double-click \"Install Abbas Buddy\", then click Run if Windows asks. Wait a while for the terminal setup to finish — it does everything by itself. After that, Abbas Buddy is added as a shortcut on your desktop and opens directly in your browser, ready to use. Keep internet on during this first setup."],
               ["Download your first video", "Paste a link, keep <strong>1080p + TV-compatible MP4</strong>, press <strong>Download</strong>. Your video is saved in <code>Downloads\\Abbas Buddy</code>."],
               ["Every day after that", "Whenever you want to use Abbas Buddy, double-click the Abbas Buddy icon on your desktop — it opens directly in your browser, already ready. After setup you may delete the downloaded zip and extracted folder."],
