@@ -121,8 +121,9 @@ function Find-Python {
 }
 
 function Install-WithWinget {
-    param([string]$WingetId, [string]$Label)
+    param([string]$WingetId, [string]$Label, [switch]$Optional)
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        if ($Optional) { Write-Host "$Label skipped (winget unavailable); fallback will be used." -ForegroundColor Yellow; return }
         Stop-Friendly "$Label is missing and winget is not available on this laptop. Install $Label, then run this installer again."
     }
     Write-Host "Installing $Label..." -ForegroundColor Yellow
@@ -160,7 +161,8 @@ function Ensure-Tool {
         [string[]]$VersionArgs,
         [string]$WingetId,
         [string]$Label,
-        [string[]]$KnownPaths = @()
+        [string[]]$KnownPaths = @(),
+        [switch]$Optional
     )
     $check = {
         $cmd = Get-Command $Command -ErrorAction SilentlyContinue
@@ -179,9 +181,10 @@ function Ensure-Tool {
         Write-Host "$Label found." -ForegroundColor Green
         return $found
     }
-    Install-WithWinget -WingetId $WingetId -Label $Label
+    Install-WithWinget -WingetId $WingetId -Label $Label -Optional:$Optional
     $found = & $check
     if (-not $found) {
+        if ($Optional) { Write-Host "$Label could not be installed; fallback will be used." -ForegroundColor Yellow; return $null }
         Stop-Friendly "$Label was installed, but this PowerShell window cannot see it yet."
     }
     Write-Host "$Label ready." -ForegroundColor Green
@@ -279,7 +282,7 @@ $nodeExe = Ensure-Tool -Command "node" -VersionArgs @("--version") -WingetId "Op
 # must never stop setup.
 try {
     $denoExe = Ensure-Tool -Command "deno" -VersionArgs @("--version") -WingetId "DenoLand.Deno" -Label "Deno" `
-        -KnownPaths @((Join-Path $HOME ".deno\bin\deno.exe"))
+        -KnownPaths @((Join-Path $HOME ".deno\bin\deno.exe")) -Optional
     if ($denoExe) { & $denoExe --version | Select-Object -First 1 | ForEach-Object { Write-Host "Deno verified: $_" -ForegroundColor Green } }
 }
 catch {
@@ -390,8 +393,7 @@ try {
     $lockHash = (Get-FileHash -LiteralPath $lockFile -Algorithm SHA256).Hash
     $markerFile = Join-Path $repoRoot "node_modules\.abbas-buddy-lock-hash"
     $nextBin = Join-Path $repoRoot "node_modules\next\dist\bin\next"
-    $contractsPkg = Join-Path $repoRoot "node_modules\@screenvault\contracts\package.json"
-$packagesCurrent = (Test-Path -LiteralPath $nextBin) -and (Test-Path -LiteralPath $contractsPkg) -and
+    $packagesCurrent = (Test-Path -LiteralPath $nextBin) -and
         (Test-Path -LiteralPath $markerFile) -and
         ((Get-Content -LiteralPath $markerFile -Raw -ErrorAction SilentlyContinue).Trim() -eq $lockHash)
     if ($packagesCurrent) {
