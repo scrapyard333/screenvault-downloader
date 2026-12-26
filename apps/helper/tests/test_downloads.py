@@ -135,7 +135,9 @@ def test_format_strings_per_mode():
     tv = _options()
     assert tv["format"] == (
         "bestvideo[height<=720][vcodec^=avc1]+bestaudio[acodec^=mp4a]"
-        "/best[height<=720][ext=mp4]/best[height<=720]"
+        "/bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]"
+        "/best[height<=720][vcodec^=avc1][acodec^=mp4a]"
+        "/best[height<=720][ext=mp4]"
     )
     assert tv["merge_output_format"] == "mp4"
     assert tv["continuedl"] is True and tv["nooverwrites"] is True
@@ -158,9 +160,20 @@ def test_format_strings_per_mode():
     assert "FFmpegEmbedSubtitle" not in audio_keys
 
     exact = _options(format_id="137")
-    assert exact["format"] == "137+bestaudio/137"
+    assert exact["format"] == "137+bestaudio[acodec^=mp4a]/137+bestaudio[ext=m4a]/137"
     exact_audio = _options(format_id="140", quality_mode="audio-only")
     assert exact_audio["format"] == "140/bestaudio/best"
+
+
+def test_tv_mode_never_allows_unrestricted_audio_at_any_level():
+    # Regression: Opus-in-MP4 plays on laptop/phone but TVs drop the audio.
+    for strategy in downloads.DOWNLOAD_STRATEGIES:
+        job = {"format_id": "137", "max_height": 1080, "quality_mode": "tv-mp4",
+               "include_subtitles": False, "include_thumbnail": False}
+        opts = downloads.build_ydl_options(job, downloads.default_settings(),
+                                           lambda s: None, strategy=strategy)
+        assert "+bestaudio/" not in opts["format"] and not opts["format"].endswith("+bestaudio")
+        assert "mp4a" in opts["format"] or "m4a" in opts["format"]
 
 
 # -- lifecycle ----------------------------------------------------------------
