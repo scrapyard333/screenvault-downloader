@@ -12,7 +12,7 @@ jobs:
       - name: Build Windows zip (simple route visitors trust)
         run: |
           version="${GITHUB_REF_NAME#v}"
-          ./scripts/package-release.sh "$version"
+          bash scripts/package-release.sh "$version"
           ls -lh "abbas-buddy-v${version}.zip"
       - name: Publish GitHub Release with Windows zip
         uses: softprops/action-gh-release@v2
