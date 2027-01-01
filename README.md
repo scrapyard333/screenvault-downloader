@@ -8,11 +8,11 @@
 
 **A personal, cross-platform video downloader for Windows and Android — built to be simple enough for anyone, and reliable enough for everyday use.**
 
-[![Version](https://img.shields.io/badge/version-1.6.0-orange)](#releases)
+[![Version](https://img.shields.io/badge/version-1.7.0-orange)](#releases)
 [![Windows](https://img.shields.io/badge/Windows-10%2F11-0078D6?logo=windows&logoColor=white)](#windows)
 [![Android](https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white)](#android)
 [![Website](https://img.shields.io/badge/website-live-000000?logo=vercel&logoColor=white)](https://website-ruddy-chi-60.vercel.app/)
-[![Tests](https://img.shields.io/badge/helper_tests-71_passing-brightgreen)](#quality--verification)
+[![Tests](https://img.shields.io/badge/helper_tests-79_passing-brightgreen)](#quality--verification)
 
 **[🌐 Live Website](https://website-ruddy-chi-60.vercel.app/)** ·
 **[⬇ Download](#download)** ·
@@ -147,7 +147,7 @@ branding/     Founder sketch icon and brand assets
 
 ## Quality & Verification
 
-- **70 automated tests** for the Windows download engine (strategy ladder,
+- **79 automated tests** for the Windows download engine (strategy ladder,
   format fallbacks, error classification, queue behaviour, security boundaries)
 - Web and website: **lint clean, typecheck and production builds pass**
 - Windows scripts verified with a real PowerShell parser; batch files byte-checked
@@ -158,7 +158,7 @@ branding/     Founder sketch icon and brand assets
 ## Releases
 
 Semantic versioning with a maintained [CHANGELOG](CHANGELOG.md).
-Current release: **v1.6.0** — complete Windows product, standalone Android app
+Current release: **v1.7.0** — complete Windows product, standalone Android app
 and product website.
 
 ## Documentation

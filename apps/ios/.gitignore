@@ -1,0 +1,9 @@
+# Generated on the Mac — regenerate with XcodeGen, don't commit.
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+.build/
+# Phase 2 engine artifacts (fetched at build time, never committed)
+Vendor/
+Python/app_packages/
+*.ipa

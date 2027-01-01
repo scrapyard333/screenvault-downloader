@@ -69,7 +69,7 @@ export const STATE_LABELS: Record<DownloadState, string> = {
 
 export const MODE_LABELS: Record<QualityMode, string> = {
   "tv-mp4": "TV-compatible MP4",
-  maximum: "Maximum quality",
+  maximum: "Maximum quality (TV-safe MP4)",
   "audio-only": "Audio only",
 };
 

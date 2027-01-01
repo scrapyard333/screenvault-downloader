@@ -14,7 +14,7 @@ const FAQS: Array<{ question: string; answer: string[] }> = [
     question: "Which quality should I pick for my TV?",
     answer: [
       "Choose “TV-compatible MP4” and 1080p. That gives Full HD picture in the MP4 format almost every TV, LCD and older Dell screen can play, with sound included.",
-      "If a video offers 720p but not 1080p, Abbas Buddy simply takes the best one at or below your choice. Pick 720p when you want a smaller file, and “Maximum quality” only for a computer that can play VP9/AV1 and MKV files.",
+      "If a video offers 720p but not 1080p, Abbas Buddy simply takes the best one at or below your choice. Pick 720p when you want a smaller file. Every video mode now produces a TV-safe MP4 with sound, so there is no mode that can leave a TV silent.",
     ],
   },
   {

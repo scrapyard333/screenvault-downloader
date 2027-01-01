@@ -125,7 +125,7 @@ fun App(sharedLink: String) {
                     Text("Abbas Buddy", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
                     Text("Paste. Choose. Download.", color = Color(0xFFFFE8D6), fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold)
-                    Text("Private downloader · v1.6.0", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+                    Text("Private downloader · v1.7.0", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
                 }
                 Image(painterResource(R.mipmap.ic_launcher_foreground), contentDescription = "Abbas Buddy",
                     modifier = Modifier.size(74.dp).clip(RoundedCornerShape(18.dp)),
@@ -177,8 +177,8 @@ fun App(sharedLink: String) {
                                 Mode.entries.forEach { m ->
                                     val selected = mode == m
                                     val desc = when (m) {
-                                        Mode.TV -> "Best for TV, LCD and older screens · H.264 + AAC sound"
-                                        Mode.MAX -> "Absolute best picture · larger file, older TVs may refuse"
+                                        Mode.TV -> "Best for TV, LCD and older screens · up to 1080p · H.264 + AAC sound"
+                                        Mode.MAX -> "Highest TV-safe picture, up to 1080p · same safe MP4, never silent on TV"
                                         Mode.AUDIO -> "Sound only · small M4A file"
                                     }
                                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -199,7 +199,7 @@ fun App(sharedLink: String) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Switch(subtitles, { subtitles = it
                                         prefs.edit().putBoolean("subs", it).apply() })
-                                    Spacer(Modifier.width(10.dp)); Text("Subtitles when available")
+                                    Spacer(Modifier.width(10.dp)); Text("Subtitles as a separate file when available")
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(rights, { rights = it })
@@ -234,7 +234,7 @@ fun App(sharedLink: String) {
                                     Text(job.title, fontWeight = FontWeight.Bold)
                                     Text("Up to ${job.height}p · ${job.mode.label} · ${job.state}",
                                         color = Color.Gray, fontSize = 13.sp)
-                                    if (job.state == "Downloading" || job.state.startsWith("Trying"))
+                                    if (job.state == "Downloading" || job.state.startsWith("Trying") || job.state.startsWith("Making"))
                                         LinearProgressIndicator(progress = { job.progress }, Modifier.fillMaxWidth())
                                     if (job.detail.isNotBlank()) Text(job.detail, fontSize = 13.sp)
                                     if (job.state == "Failed") Button(onClick = {

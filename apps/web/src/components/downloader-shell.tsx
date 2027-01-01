@@ -91,8 +91,8 @@ const MODES: Array<{
   },
   {
     value: "maximum",
-    title: "Maximum quality",
-    detail: "Highest quality available, even if the file only plays well on a computer.",
+    title: "Maximum quality (TV-safe MP4)",
+    detail: "Highest quality that still plays with sound on TVs, LCDs and older screens.",
     icon: Sparkles,
   },
   {
@@ -1453,7 +1453,7 @@ export function DownloaderShell() {
                     {visibleFormats.length === 0 ? (
                       <p className="sv-alert sv-alert-warning mt-4 font-semibold">
                         No format matches this quality choice for this video. Try a higher
-                        maximum resolution above, or “Maximum quality” mode.
+                        maximum resolution above, or “Maximum quality (TV-safe MP4)” mode.
                       </p>
                     ) : (
                       <div className="mt-4 space-y-3" role="listbox" aria-label="Available formats">

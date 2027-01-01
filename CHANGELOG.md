@@ -9,6 +9,40 @@ The format follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.7.0] - 2027-01-01
+
+- TV audio, final structural fix: there is no longer any mode that can
+  produce a silent-on-TV file. "Maximum quality" previously made
+  MKV + Opus/AV1/VP9 (plays on laptop/phone, silent/refused on TV) and
+  a saved Maximum setting carried that into every download; it is now
+  "Maximum quality (TV-safe MP4)", the highest strict H.264 + AAC-LC
+  MP4. Exact-format picks and every retry level are bound by the same
+  rule on Windows and Android.
+- Every finished download (all modes) is normalised and then probed:
+  exactly one H.264 Baseline/Main/High level<=4.1 yuv420p <=1080p
+  <=30fps video stream + one AAC-LC 48kHz stereo audio stream, moov
+  first (faststart). Audio is always re-encoded to AAC-LC; video is
+  copied only when already strict-safe, otherwise re-encoded.
+  Subtitles/thumbnail are sidecar files, never embedded (embedded
+  mov_text/attached-picture streams and moov-at-end made some TVs
+  drop audio). A file that fails the strict probe is never completed.
+- Android: same strict selection in Maximum, no embedded subtitles,
+  post-download FFmpeg normalisation + MediaExtractor verification
+  before saving to Downloads.
+- Windows installer: verifies ffprobe as well as ffmpeg, helper finds
+  winget-installed FFmpeg even with a stale PATH, upgrade purges stale
+  caches, and setup self-checks the TV-safe conversion.
+
+## [1.6.1] - 2026-12-29
+
+- TV audio guarantee, audited end to end: TV mode now selects strictly
+  H.264 + AAC-LC (no MP4-container fallback that could hide AV1/VP9/Opus,
+  no silent exact-format fallback). Windows probes every TV download with
+  ffprobe and repairs any non-AAC audio / non-H.264 video in place before
+  marking it complete; a file with no audio is never marked complete.
+  Android forces AAC-LC stereo 48kHz at merge with faststart. Helper and
+  contracts version strings corrected to match the release.
+
 ## [1.6.0] - 2026-12-27
 
 - TV audio fix: TV-compatible MP4 now forces AAC audio in the exact-resolution

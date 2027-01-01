@@ -6,7 +6,7 @@
   #define PayloadDir "..\build\windows-payload"
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.5.0"
+  #define AppVersion "1.6.1"
 #endif
 
 [Setup]

@@ -66,7 +66,7 @@ const THEME_OPTIONS: Array<{ value: ThemePreference; label: string; detail: stri
 
 const MODE_OPTIONS: Array<{ value: QualityMode; label: string }> = [
   { value: "tv-mp4", label: "TV-compatible MP4 (recommended)" },
-  { value: "maximum", label: "Maximum quality" },
+  { value: "maximum", label: "Maximum quality (TV-safe MP4)" },
   { value: "audio-only", label: "Audio only" },
 ];
 

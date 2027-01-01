@@ -186,7 +186,7 @@ export interface DownloadRequest {
 }
 
 /** Current Abbas Buddy product version (web + contracts). */
-export const ABBAS_BUDDY_VERSION = "1.5.0";
+export const ABBAS_BUDDY_VERSION = "1.6.1";
 
 /** Backwards-compatible alias (internal name from before the rebrand). */
 export const SCREENVAULT_VERSION = ABBAS_BUDDY_VERSION;

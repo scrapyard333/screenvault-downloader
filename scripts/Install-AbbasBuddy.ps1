@@ -267,6 +267,13 @@ if ($sourceRoot -ine $installRoot) {
     & robocopy $sourceRoot $installRoot /E /XD node_modules .venv .next .git options __pycache__ /XF *.zip *.pyc /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { Stop-Friendly "Copying Abbas Buddy to its permanent home did not finish." }
     $global:LASTEXITCODE = 0
+    # Upgrade safety: stale bytecode / Next build cache from the old
+    # version must never survive into the new one.
+    Get-ChildItem -LiteralPath $installRoot -Directory -Recurse -Force -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -eq "__pycache__" } |
+        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    $staleNext = Join-Path $installRoot "apps\web\.next"
+    if (Test-Path -LiteralPath $staleNext) { Remove-Item -LiteralPath $staleNext -Recurse -Force -ErrorAction SilentlyContinue }
     $repoRoot = $installRoot
     $helperDir = Join-Path $repoRoot "apps\helper"
     Write-Host "After setup you may delete the downloaded zip and extracted folder." -ForegroundColor Green
@@ -274,7 +281,14 @@ if ($sourceRoot -ine $installRoot) {
 Write-Host ""
 
 $python = Ensure-Python
-[void](Ensure-Tool -Command "ffmpeg" -VersionArgs @("-version") -WingetId "Gyan.FFmpeg" -Label "FFmpeg")
+$ffmpegExe = Ensure-Tool -Command "ffmpeg" -VersionArgs @("-version") -WingetId "Gyan.FFmpeg" -Label "FFmpeg"
+# ffprobe is mandatory: every download is probed for TV-safe audio before
+# it may complete. It ships beside ffmpeg; verify it really runs.
+$ffprobeExe = Join-Path (Split-Path -Parent $ffmpegExe) "ffprobe.exe"
+if (-not (Test-Path -LiteralPath $ffprobeExe) -or -not (Invoke-Probe -Exe $ffprobeExe -Arguments @("-version"))) {
+    $ffprobeExe = Ensure-Tool -Command "ffprobe" -VersionArgs @("-version") -WingetId "Gyan.FFmpeg" -Label "FFprobe"
+}
+Write-Host "FFmpeg + FFprobe verified (TV-safe audio check ready)." -ForegroundColor Green
 $nodeExe = Ensure-Tool -Command "node" -VersionArgs @("--version") -WingetId "OpenJS.NodeJS.LTS" -Label "Node.js" `
     -KnownPaths @((Join-Path $env:ProgramFiles "nodejs\node.exe"))
 # Deno is YouTube's preferred JavaScript runtime for the download engine.
@@ -429,6 +443,12 @@ Write-Host "Checking the download engine..." -ForegroundColor Cyan
 & $venvPython -c "import yt_dlp, curl_cffi; print('Download engine ready: yt-dlp ' + yt_dlp.version.__version__)"
 if ($LASTEXITCODE -ne 0) { Write-Host "Engine check warning: yt-dlp import failed; Update download engine in Settings." -ForegroundColor Yellow }
 else { Write-Host "Engine ready." -ForegroundColor Green }
+# Prove the TV-safe audio pipeline on this laptop before finishing:
+# make a deliberately TV-hostile file (Opus audio) and run the real
+# normalise+probe code over it. Setup fails loudly if this fails.
+Write-Host "Checking TV-safe sound conversion..." -ForegroundColor Cyan
+& $venvPython -c "import tempfile, subprocess, pathlib; from screenvault_helper.downloads import ensure_tv_compatible, probe_streams, tv_compatible, _find_tool; d=pathlib.Path(tempfile.mkdtemp()); f=d/'check.mp4'; subprocess.run([_find_tool('ffmpeg'),'-y','-v','error','-f','lavfi','-i','testsrc=duration=1:size=320x240:rate=10','-f','lavfi','-i','sine=frequency=440:duration=1','-shortest','-c:v','libx264','-c:a','libopus',str(f)],check=True); out=ensure_tv_compatible(f); assert tv_compatible(probe_streams(out)), 'TV check failed'; print('TV-safe sound check passed: H.264 + AAC-LC verified.')"
+if ($LASTEXITCODE -ne 0) { Stop-Friendly "The TV-safe sound check did not pass on this laptop. Please take a screenshot of this window." }
 
 $downloadDir = Join-Path $HOME "Downloads\Abbas Buddy"
 New-Item -ItemType Directory -Force -Path $downloadDir | Out-Null

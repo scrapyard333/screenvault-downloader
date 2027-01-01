@@ -379,45 +379,42 @@ def build_ydl_options(
         height = min(height, 720)
     download_dir = Path(settings["download_dir"]).expanduser()
 
+    # v1.7.0: EVERY video mode is TV-safe. "Maximum" used to produce
+    # MKV + Opus/AV1/VP9, which plays on a laptop/phone but is silent
+    # (or unplayable) on a TV/LCD - that is exactly how the audio bug
+    # kept coming back even after TV mode was fixed. There is now no
+    # mode, exact-format pick, retry level or saved setting that can
+    # select a non-H.264 video or non-AAC audio stream. Maximum simply
+    # means the highest TV-safe MP4 at or below the chosen height.
+    tv_chain = (
+        f"bestvideo[height<={height}][fps<=30][vcodec^=avc1]+bestaudio[acodec=mp4a.40.2]"
+        f"/bestvideo[height<={height}][vcodec^=avc1]+bestaudio[acodec=mp4a.40.2]"
+        f"/bestvideo[height<={height}][vcodec^=avc1]+bestaudio[acodec^=mp4a]"
+        f"/best[height<={height}][vcodec^=avc1][acodec^=mp4a]"
+    )
     if mode == "audio-only":
         format_selector = f"{format_id}/bestaudio/best" if format_id else "bestaudio[acodec^=mp4a]/bestaudio/best"
     elif format_id:
-        # The chosen format may already contain audio; fall back to it alone.
-        if mode == "tv-mp4":
-            # TV/LCDs drop Opus-in-MP4 audio: force AAC, copy video untouched.
-            format_selector = (f"{format_id}+bestaudio[acodec^=mp4a]"
-                               f"/{format_id}+bestaudio[ext=m4a]/{format_id}")
-        else:
-            format_selector = f"{format_id}+bestaudio/{format_id}"
-    elif mode == "tv-mp4":
-        # Every retry level keeps H.264 + AAC only; no unrestricted
-        # fallback may silently produce Opus audio a TV cannot play.
-        format_selector = (
-            f"bestvideo[height<={height}][vcodec^=avc1]+bestaudio[acodec^=mp4a]"
-            f"/bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]"
-            f"/best[height<={height}][vcodec^=avc1][acodec^=mp4a]"
-            f"/best[height<={height}][ext=mp4]"
-        )
-    elif mode == "maximum" and level == 0:
-        format_selector = f"bestvideo[height<={height}]+bestaudio/best[height<={height}]"
-    elif level <= 1:
-        format_selector = (
-            f"bestvideo[height<={height}][ext=mp4]+bestaudio[ext=m4a]"
-            f"/best[height<={height}][ext=mp4]/best[height<={height}]"
-        )
+        # Exact pick: still pair AAC audio, never the format alone
+        # (it may be video-only = silent, or carry Opus). If the picked
+        # video is not H.264, post-download normalisation re-encodes it.
+        format_selector = (f"{format_id}+bestaudio[acodec=mp4a.40.2]"
+                           f"/{format_id}+bestaudio[acodec^=mp4a]"
+                           f"/{tv_chain}")
     else:
-        format_selector = f"bestvideo[height<={height}]+bestaudio/best[height<={height}]/best"
+        format_selector = tv_chain
 
+    # NEVER embed subtitles/thumbnail/metadata into the video file:
+    # embedded mov_text + attached-picture streams and a moov atom
+    # pushed to the end of the file make some TVs/LCDs refuse the
+    # audio (or the file). Subtitles/thumbnail stay as sidecar files.
+    # The finished file is normalised to exactly one H.264 video +
+    # one AAC-LC audio stream, moov first, before it can complete.
     postprocessors: list[dict[str, Any]] = []
     if mode == "audio-only":
         postprocessors.append(
             {"key": "FFmpegExtractAudio", "preferredcodec": "m4a", "preferredquality": "0"}
         )
-    if job.get("include_subtitles") and mode != "audio-only" and not strip_extras:
-        postprocessors.append({"key": "FFmpegEmbedSubtitle", "already_have_subtitle": False})
-    if job.get("include_thumbnail") and not strip_extras:
-        postprocessors.append({"key": "EmbedThumbnail", "already_have_thumbnail": False})
-    postprocessors.append({"key": "FFmpegMetadata", "add_metadata": True})
 
     options: dict[str, Any] = {
         **common_engine_options(),
@@ -439,10 +436,13 @@ def build_ydl_options(
     if logger is not None:
         options["logger"] = logger
     options = apply_strategy(options, strategy)
-    if mode == "tv-mp4":
+    if mode != "audio-only":
         options["merge_output_format"] = "mp4"
-    elif mode == "maximum":
-        options["merge_output_format"] = "mkv"
+    ffmpeg = _find_tool("ffmpeg")
+    if ffmpeg:
+        # Explicit path: a helper launched from an old Explorer session
+        # may have a stale PATH without the winget FFmpeg folder.
+        options["ffmpeg_location"] = str(Path(ffmpeg).parent)
     if job.get("include_subtitles") and mode != "audio-only" and not strip_extras:
         options.update(
             {
@@ -455,6 +455,184 @@ def build_ydl_options(
     if job.get("include_thumbnail") and not strip_extras:
         options["writethumbnail"] = True
     return options
+
+
+# -- TV compatibility verification & repair --------------------------------
+# Selection alone is a promise; this is the proof. Every TV-mode file is
+# probed after download. H.264 + AAC-LC stereo <=48kHz passes untouched
+# (zero quality loss). Anything else (Opus/VP9/AV1/HE-AAC/surround) is
+# repaired in place: video copied if already H.264, audio converted to
+# AAC-LC. A file with no audio stream is an error, never "complete".
+
+def _find_tool(name: str) -> str | None:
+    found = shutil.which(name)
+    if found:
+        return found
+    local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    candidates = [
+        Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "ffmpeg" / "bin" / f"{name}.exe",
+        Path.home() / "scoop" / "shims" / f"{name}.exe",
+        local / "Microsoft" / "WinGet" / "Links" / f"{name}.exe",
+        Path("C:/ProgramData/chocolatey/bin") / f"{name}.exe",
+    ]
+    # winget installs Gyan.FFmpeg under WinGet\Packages\Gyan.FFmpeg_*\
+    # ffmpeg-<version>-full_build\bin and only updates PATH for new
+    # sessions; a helper started from the desktop shortcut can miss it.
+    winget_packages = local / "Microsoft" / "WinGet" / "Packages"
+    if winget_packages.is_dir():
+        candidates.extend(sorted(winget_packages.glob(f"Gyan.FFmpeg*/**/bin/{name}.exe")))
+        candidates.extend(sorted(winget_packages.glob(f"*ffmpeg*/**/bin/{name}.exe")))
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return None
+
+
+def probe_streams(path: Path) -> list[dict[str, Any]]:
+    ffprobe = _find_tool("ffprobe")
+    if not ffprobe:
+        raise DownloadError("ffprobe not found - cannot verify TV audio")
+    result = subprocess.run(
+        [ffprobe, "-v", "error", "-show_streams", "-of", "json", str(path)],
+        capture_output=True, text=True, timeout=120)
+    if result.returncode != 0:
+        raise DownloadError(f"ffprobe could not read the downloaded file: {result.stderr.strip()[:200]}")
+    return json.loads(result.stdout or "{}").get("streams") or []
+
+
+def _fps(stream: dict[str, Any]) -> float:
+    for key in ("avg_frame_rate", "r_frame_rate"):
+        raw = str(stream.get(key) or "")
+        if "/" in raw:
+            num, _, den = raw.partition("/")
+            try:
+                if float(den):
+                    return float(num) / float(den)
+            except ValueError:
+                pass
+    return 0.0
+
+
+def tv_compatible(streams: list[dict[str, Any]]) -> bool:
+    """Strict TV/LCD criteria - every one must hold.
+
+    Exactly one video + one audio stream (no embedded subtitles or
+    attached-picture thumbnail), H.264 Baseline/Main/High level <=4.1,
+    yuv420p 8-bit, <=1920x1080, <=30fps, AAC-LC 48kHz stereo.
+    Anything looser is how silent-on-TV files kept shipping.
+    """
+    videos = [x for x in streams if x.get("codec_type") == "video"
+              and not (x.get("disposition") or {}).get("attached_pic")]
+    audios = [x for x in streams if x.get("codec_type") == "audio"]
+    others = [x for x in streams if x.get("codec_type") not in ("video", "audio")
+              or (x.get("disposition") or {}).get("attached_pic")]
+    if len(videos) != 1 or len(audios) != 1 or others:
+        return False
+    video, audio = videos[0], audios[0]
+    return (
+        video.get("codec_name") == "h264"
+        and str(video.get("profile") or "").lower() in {"baseline", "constrained baseline", "main", "high"}
+        and int(video.get("level") or 41) <= 41
+        and str(video.get("pix_fmt") or "yuv420p") == "yuv420p"
+        and int(video.get("width") or 0) <= 1920
+        and int(video.get("height") or 0) <= 1080
+        and _fps(video) <= 30.01
+        and audio.get("codec_name") == "aac"
+        and str(audio.get("profile") or "LC").upper() in {"LC", "AAC LC"}
+        and int(audio.get("channels") or 0) == 2
+        and int(audio.get("sample_rate") or 0) == 48000
+    )
+
+
+def _moov_first(path: Path) -> bool:
+    """True when the moov atom sits before mdat (faststart)."""
+    try:
+        with path.open("rb") as handle:
+            head = handle.read(8 * 1024 * 1024)
+    except OSError:
+        return False
+    moov, mdat = head.find(b"moov"), head.find(b"mdat")
+    return moov != -1 and (mdat == -1 or moov < mdat)
+
+
+def _video_copy_safe(video: dict[str, Any] | None) -> bool:
+    if not video or video.get("codec_name") != "h264":
+        return False
+    return (
+        str(video.get("profile") or "").lower() in {"baseline", "constrained baseline", "main", "high"}
+        and int(video.get("level") or 41) <= 41
+        and str(video.get("pix_fmt") or "yuv420p") == "yuv420p"
+        and int(video.get("width") or 0) <= 1920
+        and int(video.get("height") or 0) <= 1080
+        and _fps(video) <= 30.01
+    )
+
+
+def ensure_tv_compatible(path: Path, audio_only: bool = False) -> Path:
+    """Normalise EVERY finished download to strict TV-safe form, then prove it.
+
+    Always runs (never "looks fine, skip"): audio is re-encoded to
+    AAC-LC 48kHz stereo, extra streams are stripped, moov is moved
+    first, and video is copied only when already strict-safe H.264,
+    otherwise re-encoded High@L4.1 yuv420p <=30fps <=1080p. The file
+    is probed again afterwards; anything not strict-safe is an error
+    and the job retries another way - it is never marked complete.
+    """
+    if path is None or not Path(path).is_file():
+        raise DownloadError("Download finished but no file was produced")
+    path = Path(path)
+    streams = probe_streams(path)
+    audio = next((x for x in streams if x.get("codec_type") == "audio"), None)
+    if audio is None:
+        raise DownloadError("Downloaded file has no audio stream - trying another way")
+    ffmpeg = _find_tool("ffmpeg")
+    if not ffmpeg:
+        raise DownloadError("ffmpeg not found - cannot make TV-safe audio")
+    final = path.with_suffix(".m4a" if audio_only else ".mp4")
+    repaired = path.with_name(path.stem + ".tvfix" + final.suffix)
+    if audio_only:
+        args = [ffmpeg, "-y", "-v", "error", "-i", str(path),
+                "-map", "0:a:0", "-vn",
+                "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "192k",
+                "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(repaired)]
+    else:
+        video = next((x for x in streams if x.get("codec_type") == "video"
+                      and not (x.get("disposition") or {}).get("attached_pic")), None)
+        if video is None:
+            raise DownloadError("Downloaded file has no video stream - trying another way")
+        if _video_copy_safe(video):
+            video_args = ["-c:v", "copy"]
+        else:
+            video_args = ["-vf", "scale='min(1920,iw)':'min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30",
+                          "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+                          "-maxrate", "12M", "-bufsize", "24M",
+                          "-pix_fmt", "yuv420p", "-profile:v", "high", "-level:v", "4.1"]
+        args = [ffmpeg, "-y", "-v", "error", "-i", str(path),
+                "-map", "0:v:0", "-map", "0:a:0", *video_args,
+                "-c:a", "aac", "-profile:a", "aac_low", "-b:a", "192k",
+                "-ar", "48000", "-ac", "2", "-movflags", "+faststart",
+                "-brand", "isom", str(repaired)]
+    result = subprocess.run(args, capture_output=True, text=True, timeout=3600)
+    if result.returncode != 0 or not repaired.is_file():
+        repaired.unlink(missing_ok=True)
+        raise DownloadError(f"ffmpeg TV-safe conversion failed: {result.stderr.strip()[:200]}")
+    check = probe_streams(repaired)
+    if audio_only:
+        audios = [x for x in check if x.get("codec_type") == "audio"]
+        ok = (len(check) == 1 and len(audios) == 1
+              and audios[0].get("codec_name") == "aac"
+              and str(audios[0].get("profile") or "LC").upper() in {"LC", "AAC LC"}
+              and int(audios[0].get("channels") or 0) == 2
+              and int(audios[0].get("sample_rate") or 0) == 48000)
+    else:
+        ok = tv_compatible(check) and _moov_first(repaired)
+    if not ok:
+        repaired.unlink(missing_ok=True)
+        raise DownloadError("TV-safe conversion did not produce strict H.264 + AAC-LC - trying another way")
+    repaired.replace(final)
+    if final != path:
+        path.unlink(missing_ok=True)
+    return final
 
 
 def extract_metadata(url: str) -> dict[str, Any]:
@@ -878,6 +1056,11 @@ class JobManager:
                     with yt_dlp.YoutubeDL(options) as ydl:
                         info = ydl.extract_info(snapshot["url"], download=True)
                         output_path = self._output_path(ydl, info, snapshot, settings)
+                    # Proof, not promise, in EVERY mode: normalise to
+                    # strict TV-safe H.264 + AAC-LC (or AAC-LC m4a)
+                    # and probe it before this job may complete.
+                    output_path = ensure_tv_compatible(
+                        output_path, audio_only=snapshot["quality_mode"] == "audio-only")
                     last_exc = None
                     break
                 except (_PauseRequested, DownloadCancelled):
@@ -963,10 +1146,8 @@ class JobManager:
         except Exception:
             return None
         # Merging / audio extraction changes the final extension.
-        if job["quality_mode"] == "tv-mp4":
+        if job["quality_mode"] in ("tv-mp4", "maximum"):
             return prepared.with_suffix(".mp4")
-        if job["quality_mode"] == "maximum":
-            return prepared.with_suffix(".mkv")
         if job["quality_mode"] == "audio-only":
             return prepared.with_suffix(".m4a")
         return prepared

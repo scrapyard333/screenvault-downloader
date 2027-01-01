@@ -37,12 +37,12 @@ def test_strategy_format_fallback_chain(tmp_path):
     settings = _settings(tmp_path)
     level0 = downloads.build_ydl_options(
         _job(), settings, lambda s: None, strategy=downloads.DOWNLOAD_STRATEGIES[0])
-    assert level0["format"].startswith("137+bestaudio[acodec^=mp4a]")
+    assert level0["format"].startswith("137+bestaudio[acodec=mp4a.40.2]")
 
     level1 = downloads.build_ydl_options(
         _job(), settings, lambda s: None, strategy=downloads.DOWNLOAD_STRATEGIES[2])
     assert "137" not in level1["format"]
-    assert "height<=1080" in level1["format"] and "ext=mp4" in level1["format"]
+    assert "height<=1080" in level1["format"] and "[ext=mp4]" not in level1["format"]
     assert level1["extractor_args"]["youtube"]["player_client"] == ["tv", "android_vr"]
 
     level3 = downloads.build_ydl_options(
@@ -121,6 +121,7 @@ def test_job_retries_strategies_until_success(monkeypatch, tmp_path):
     monkeypatch.setenv("ABBAS_BUDDY_DOWNLOADS_STATE_FILE", str(tmp_path / "state.json"))
     monkeypatch.setattr(downloads.yt_dlp, "YoutubeDL", FlakyYoutubeDL)
     monkeypatch.setattr(downloads, "job_log_path", lambda job_id: tmp_path / "job.log")
+    monkeypatch.setattr(downloads, "ensure_tv_compatible", lambda path, audio_only=False: path)
     FlakyYoutubeDL.failures_left = 2
     FlakyYoutubeDL.attempts = 0
     manager = downloads.JobManager()

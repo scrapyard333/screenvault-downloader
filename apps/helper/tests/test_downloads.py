@@ -11,6 +11,7 @@ from screenvault_helper import downloads, main
 from screenvault_helper.main import app
 
 client = TestClient(app)
+_REAL_ENSURE_TV = downloads.ensure_tv_compatible
 
 
 def video_id_from(url: str) -> str:
@@ -85,6 +86,7 @@ def isolated(monkeypatch, tmp_path):
     FakeYoutubeDL.behavior = "complete"
     FakeYoutubeDL.fail_message = "ffmpeg not found"
     monkeypatch.setattr(main.yt_dlp, "YoutubeDL", FakeYoutubeDL)
+    monkeypatch.setattr(downloads, "ensure_tv_compatible", lambda path, audio_only=False: path)
     token = client.post("/pair", json={"code": "123456"}).json()["token"]
     headers = {"Authorization": f"Bearer {token}"}
     response = client.put(
@@ -134,22 +136,27 @@ def _options(**job_overrides):
 def test_format_strings_per_mode():
     tv = _options()
     assert tv["format"] == (
-        "bestvideo[height<=720][vcodec^=avc1]+bestaudio[acodec^=mp4a]"
-        "/bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]"
+        "bestvideo[height<=720][fps<=30][vcodec^=avc1]+bestaudio[acodec=mp4a.40.2]"
+        "/bestvideo[height<=720][vcodec^=avc1]+bestaudio[acodec=mp4a.40.2]"
+        "/bestvideo[height<=720][vcodec^=avc1]+bestaudio[acodec^=mp4a]"
         "/best[height<=720][vcodec^=avc1][acodec^=mp4a]"
-        "/best[height<=720][ext=mp4]"
     )
+    assert "[ext=mp4]" not in tv["format"]  # MP4 can still hold AV1/Opus
     assert tv["merge_output_format"] == "mp4"
     assert tv["continuedl"] is True and tv["nooverwrites"] is True
     assert tv["windowsfilenames"] is True
     assert tv["outtmpl"].endswith("%(title).180B [%(id)s].%(ext)s")
     assert tv["writesubtitles"] and tv["writeautomaticsub"] and tv["writethumbnail"]
     keys = [pp["key"] for pp in tv["postprocessors"]]
-    assert keys == ["FFmpegEmbedSubtitle", "EmbedThumbnail", "FFmpegMetadata"]
+    # v1.7.0: embedded subs/thumbnail/metadata broke TV audio - sidecars only.
+    assert keys == []
 
+    # v1.7.0 regression: Maximum used to be MKV+Opus/AV1 = silent on TV.
+    # It is now the highest TV-safe MP4, same strict chain as TV mode.
     maximum = _options(quality_mode="maximum", max_height=2160)
-    assert maximum["format"] == "bestvideo[height<=2160]+bestaudio/best[height<=2160]"
-    assert maximum["merge_output_format"] == "mkv"
+    assert "vcodec^=avc1" in maximum["format"] and "mp4a.40.2" in maximum["format"]
+    assert "+bestaudio/" not in maximum["format"]
+    assert maximum["merge_output_format"] == "mp4"
 
     audio = _options(quality_mode="audio-only")
     assert audio["format"] == "bestaudio[acodec^=mp4a]/bestaudio/best"
@@ -160,15 +167,19 @@ def test_format_strings_per_mode():
     assert "FFmpegEmbedSubtitle" not in audio_keys
 
     exact = _options(format_id="137")
-    assert exact["format"] == "137+bestaudio[acodec^=mp4a]/137+bestaudio[ext=m4a]/137"
+    assert exact["format"].startswith(
+        "137+bestaudio[acodec=mp4a.40.2]/137+bestaudio[acodec^=mp4a]/"
+        "bestvideo[height<=720][fps<=30][vcodec^=avc1]")  # never silent alone
     exact_audio = _options(format_id="140", quality_mode="audio-only")
     assert exact_audio["format"] == "140/bestaudio/best"
 
 
 def test_tv_mode_never_allows_unrestricted_audio_at_any_level():
     # Regression: Opus-in-MP4 plays on laptop/phone but TVs drop the audio.
-    for strategy in downloads.DOWNLOAD_STRATEGIES:
-        job = {"format_id": "137", "max_height": 1080, "quality_mode": "tv-mp4",
+    # v1.7.0: this now holds for maximum mode too, at every retry level.
+    for mode in ("tv-mp4", "maximum"):
+     for strategy in downloads.DOWNLOAD_STRATEGIES:
+        job = {"format_id": "137", "max_height": 1080, "quality_mode": mode,
                "include_subtitles": False, "include_thumbnail": False}
         opts = downloads.build_ydl_options(job, downloads.default_settings(),
                                            lambda s: None, strategy=strategy)
@@ -407,17 +418,17 @@ def test_updates_unavailable_is_honest(isolated, monkeypatch):
 
     monkeypatch.setattr(downloads, "fetch_latest_release", boom)
     payload = client.get("/updates", headers=isolated["headers"]).json()
-    assert payload["current_version"] == "1.5.0"
+    assert payload["current_version"] == "1.7.0"
     assert payload["latest_version"] is None
     assert payload["update_available"] is False
     assert payload["status"] == "unavailable"
 
 
 def test_updates_available(isolated, monkeypatch):
-    monkeypatch.setattr(downloads, "fetch_latest_release", lambda: "1.5.1")
+    monkeypatch.setattr(downloads, "fetch_latest_release", lambda: "1.7.1")
     payload = client.get("/updates", headers=isolated["headers"]).json()
     assert payload["status"] == "ok"
-    assert payload["latest_version"] == "1.5.1"
+    assert payload["latest_version"] == "1.7.1"
     assert payload["update_available"] is True
 
 
@@ -426,3 +437,101 @@ def test_landing_page_never_shows_code(isolated):
     assert response.status_code == 200
     assert "Abbas Buddy Helper is running" in response.text
     assert "123456" not in response.text
+
+
+# -- TV verification & repair (real ffmpeg files) ----------------------------
+import shutil as _shutil
+import subprocess as _sp
+
+def _make_media(path, video_codec, audio_codec):
+    _sp.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=320x240:rate=10",
+             "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-shortest",
+             "-c:v", video_codec, "-c:a", audio_codec, str(path)], check=True)
+
+@pytest.mark.skipif(not (_shutil.which("ffmpeg") and _shutil.which("ffprobe")), reason="ffmpeg required")
+def test_tv_repair_converts_opus_in_mp4_to_aac(tmp_path):
+    # The exact original bug: Opus audio inside MP4, dropped by TVs.
+    target = tmp_path / "opus.mp4"
+    _make_media(target, "libx264", "libopus")
+    assert not downloads.tv_compatible(downloads.probe_streams(target))
+    _REAL_ENSURE_TV(target)
+    streams = downloads.probe_streams(target)
+    assert downloads.tv_compatible(streams)
+    audio = next(s for s in streams if s["codec_type"] == "audio")
+    assert audio["codec_name"] == "aac" and int(audio["channels"]) <= 2
+
+@pytest.mark.skipif(not (_shutil.which("ffmpeg") and _shutil.which("ffprobe")), reason="ffmpeg required")
+def test_tv_good_file_passes_untouched_and_silent_file_rejected(tmp_path):
+    good = tmp_path / "good.mp4"
+    _make_media(good, "libx264", "aac")
+    _REAL_ENSURE_TV(good)
+    # v1.7.0: always normalised (48kHz stereo AAC-LC, moov first) + proven.
+    assert downloads.tv_compatible(downloads.probe_streams(good))
+    assert downloads._moov_first(good)
+    silent = tmp_path / "silent.mp4"
+    _sp.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+             "testsrc=duration=1:size=320x240:rate=10", "-c:v", "libx264", str(silent)], check=True)
+    with pytest.raises(Exception, match="no audio"):
+        _REAL_ENSURE_TV(silent)
+
+
+# -- v1.7.0 exhaustive TV-safety: every bad combination, real ffmpeg ---------
+def _strict_probe(path):
+    streams = downloads.probe_streams(path)
+    assert downloads.tv_compatible(streams), streams
+    assert downloads._moov_first(path)
+    return streams
+
+@pytest.mark.skipif(not (_shutil.which("ffmpeg") and _shutil.which("ffprobe")), reason="ffmpeg required")
+@pytest.mark.parametrize("name,vc,ac,extra", [
+    ("vp9_opus.webm", "libvpx-vp9", "libopus", []),
+    ("av1_opus.mkv", "libsvtav1", "libopus", []),
+    ("h264_heaac.mp4", "libx264", "aac", ["-profile:a", "aac_he"]),
+    ("h264_ac3.mkv", "libx264", "ac3", []),
+    ("h264_441_mono.mp4", "libx264", "aac", ["-ar", "44100", "-ac", "1"]),
+])
+def test_every_bad_combination_becomes_strict_tv_safe(tmp_path, name, vc, ac, extra):
+    target = tmp_path / name
+    cmd = ["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+           "testsrc=duration=1:size=640x360:rate=30", "-f", "lavfi", "-i",
+           "sine=frequency=440:duration=1", "-shortest", "-c:v", vc, "-c:a", ac, *extra, str(target)]
+    made = _sp.run(cmd, capture_output=True, text=True)
+    if made.returncode != 0:
+        pytest.skip(f"encoder {vc}/{ac} unavailable: {made.stderr[:120]}")
+    out = _REAL_ENSURE_TV(target)
+    assert out.suffix == ".mp4"
+    _strict_probe(out)
+
+@pytest.mark.skipif(not (_shutil.which("ffmpeg") and _shutil.which("ffprobe")), reason="ffmpeg required")
+def test_1080p60_high42_and_embedded_extras_normalised(tmp_path):
+    # 1080p60 H.264 High@L4.2 + AAC 44.1k + embedded subtitle + thumbnail:
+    # the exact shape older TVs refuse. Must become <=30fps L4.1, 1v+1a.
+    target = tmp_path / "extras.mp4"
+    base = tmp_path / "base60.mp4"
+    thumb = tmp_path / "thumb.jpg"
+    _sp.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+             "testsrc=duration=1:size=1920x1080:rate=60", "-f", "lavfi", "-i",
+             "sine=frequency=440:duration=1", "-shortest", "-c:v", "libx264",
+             "-profile:v", "high", "-level:v", "4.2", "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-ar", "44100", str(base)], check=True)
+    _sp.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+             "color=red:size=320x180", "-frames:v", "1", str(thumb)], check=True)
+    _sp.run(["ffmpeg", "-y", "-v", "error", "-i", str(base), "-i", str(thumb),
+             "-map", "0", "-map", "1", "-c", "copy", "-c:v:1", "mjpeg",
+             "-disposition:v:1", "attached_pic", str(target)], check=True)
+    assert not downloads.tv_compatible(downloads.probe_streams(target))
+    out = _REAL_ENSURE_TV(target)
+    streams = _strict_probe(out)
+    video = next(x for x in streams if x["codec_type"] == "video")
+    assert int(video["level"]) <= 41 and downloads._fps(video) <= 30.01
+
+@pytest.mark.skipif(not (_shutil.which("ffmpeg") and _shutil.which("ffprobe")), reason="ffmpeg required")
+def test_audio_only_opus_becomes_aac_lc_m4a(tmp_path):
+    target = tmp_path / "song.webm"
+    _sp.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
+             "sine=frequency=440:duration=1", "-c:a", "libopus", str(target)], check=True)
+    out = _REAL_ENSURE_TV(target, audio_only=True)
+    assert out.suffix == ".m4a"
+    streams = downloads.probe_streams(out)
+    assert len(streams) == 1 and streams[0]["codec_name"] == "aac"
+    assert int(streams[0]["sample_rate"]) == 48000 and int(streams[0]["channels"]) == 2
