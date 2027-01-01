@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Locked combined A+B UI: navy header runs into the status bar,
+         white bottom navigation runs into the navigation bar. -->
     <style name="Theme.AbbasBuddy" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#FFF8F0</item>
-        <item name="android:navigationBarColor">#FFF8F0</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#0A1E3C</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">#FFF6EC</item>
     </style>
 </resources>

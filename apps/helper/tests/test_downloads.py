@@ -418,17 +418,17 @@ def test_updates_unavailable_is_honest(isolated, monkeypatch):
 
     monkeypatch.setattr(downloads, "fetch_latest_release", boom)
     payload = client.get("/updates", headers=isolated["headers"]).json()
-    assert payload["current_version"] == "1.7.0"
+    assert payload["current_version"] == "1.8.0"
     assert payload["latest_version"] is None
     assert payload["update_available"] is False
     assert payload["status"] == "unavailable"
 
 
 def test_updates_available(isolated, monkeypatch):
-    monkeypatch.setattr(downloads, "fetch_latest_release", lambda: "1.7.1")
+    monkeypatch.setattr(downloads, "fetch_latest_release", lambda: "1.8.1")
     payload = client.get("/updates", headers=isolated["headers"]).json()
     assert payload["status"] == "ok"
-    assert payload["latest_version"] == "1.7.1"
+    assert payload["latest_version"] == "1.8.1"
     assert payload["update_available"] is True
 
 

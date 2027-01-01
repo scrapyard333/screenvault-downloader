@@ -9,6 +9,18 @@ The format follows Keep a Changelog, and the project uses semantic versioning.
 
 ## [Unreleased]
 
+## [1.8.0] - 2027-01-01
+
+- Android wonderful UI, locked combined A+B design exactly as approved:
+  navy premium header with orange glow, founder circular portrait and
+  "Your video, in the quality your screen deserves." headline, cream
+  body, paste link + navy clipboard button, quality cards (1080p
+  "Best for TV" peach selected), TV-compatible MP4 "★ Recommended"
+  card, big orange "3 · Download", white bottom navigation
+  (Home/Queue/History/Settings/Help). Queue, history, settings and
+  help restyled to match. Download and TV-safe audio logic unchanged
+  from v1.7.0.
+
 ## [1.7.0] - 2027-01-01
 
 - TV audio, final structural fix: there is no longer any mode that can

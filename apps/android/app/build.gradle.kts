@@ -10,8 +10,8 @@ android {
         applicationId = "com.abbasbuddy.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 170
-        versionName = "1.7.0"
+        versionCode = 180
+        versionName = "1.8.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     buildTypes { release { isMinifyEnabled = false } }

@@ -63,7 +63,7 @@ def test_auto_connect_loopback_allowed():
     payload = auto_connect("Laptop · Windows Chrome")
     assert payload["paired"] is True
     assert payload["connection"] == "auto"
-    assert payload["version"] == "1.7.0"
+    assert payload["version"] == "1.8.0"
     assert payload["token"]
     device = payload["device"]
     assert device["name"] == "Laptop · Windows Chrome"
@@ -112,7 +112,7 @@ def test_qr_connect_success_and_reusable_for_second_device():
     phone = qr_connect("Mobile · Android Chrome")
     assert phone["paired"] is True
     assert phone["connection"] == "qr"
-    assert phone["version"] == "1.7.0"
+    assert phone["version"] == "1.8.0"
     assert phone["device"]["name"] == "Mobile · Android Chrome"
 
     # Same QR secret again within its lifetime: a second device connects.
@@ -194,7 +194,7 @@ def test_secret_absent_from_mobile_info_and_state_file(monkeypatch, isolated):
 def test_health_reports_simple_mode():
     payload = lan_client.get("/health").json()
     assert payload["simpleMode"] is True
-    assert payload["version"] == "1.7.0"
+    assert payload["version"] == "1.8.0"
     assert SECRET not in json.dumps(payload)
 
 

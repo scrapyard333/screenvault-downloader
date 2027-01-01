@@ -11,7 +11,7 @@
     "lint:web": "npm run lint --workspace=@screenvault/web",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
-  "version": "1.7.0",
+  "version": "1.8.0",
   "workspaces": [
     "apps/web",
     "packages/contracts"

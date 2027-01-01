@@ -27,7 +27,7 @@ New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
 $excludeDirs = @(
     "node_modules", ".next", ".venv", ".git", "__pycache__", ".pytest_cache",
-    "downloads", "Downloads", ".abbas-buddy", ".screenvault", "Abbas Buddy", "ScreenVault"
+    "downloads", "Downloads", ".abbas-buddy", ".screenvault", "Abbas Buddy", "ScreenVault", "android-ui-preview"
 )
 $excludeExtensions = @(
     ".zip", ".mp4", ".mkv", ".webm", ".mp3", ".m4a", ".part", ".tsbuildinfo",

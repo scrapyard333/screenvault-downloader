@@ -27,7 +27,7 @@ out = root / f"abbas-buddy-v{version}.zip"
 exclude_dirs = {
     "node_modules", ".next", ".venv", ".git", "__pycache__", ".pytest_cache",
     "downloads", "Downloads", ".abbas-buddy", ".screenvault",
-    "Abbas Buddy", "ScreenVault", "options",
+    "Abbas Buddy", "ScreenVault", "options", "android-ui-preview",
 }
 exclude_ext = {
     ".zip", ".mp4", ".mkv", ".webm", ".mp3", ".m4a", ".part", ".tsbuildinfo",
