@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 // Mumbai egress: closer to PK users and a different datacenter pool than
 // the default US region, which YouTube bot-checks hardest.
-export const preferredRegion = "bom1";
+export const preferredRegion = "sin1";
 
 const CLIENTS = [
   // IOS_PRODUCER first: measured 2027-01-02 on ZIYkgiUyw3I it answers OK
