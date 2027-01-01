@@ -1,0 +1,46 @@
+name: iOS Build
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["apps/ios/**", ".github/workflows/ios.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Copy founder branding into asset catalog
+        run: |
+          cp branding/abbas-buddy-icon.png apps/ios/AbbasBuddy/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          cp branding/abbas-buddy-logo-frameless.png apps/ios/AbbasBuddy/Assets.xcassets/FounderPortrait.imageset/founder.png
+      - name: Generate Xcode project
+        working-directory: apps/ios
+        run: xcodegen generate
+      - name: Build for simulator (compile proof, unsigned)
+        working-directory: apps/ios
+        run: |
+          xcodebuild -project AbbasBuddy.xcodeproj -scheme AbbasBuddy \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug CODE_SIGNING_ALLOWED=NO build
+      - name: Build unsigned device app + IPA (for AltStore/SideStore re-signing)
+        working-directory: apps/ios
+        run: |
+          xcodebuild -project AbbasBuddy.xcodeproj -scheme AbbasBuddy \
+            -destination 'generic/platform=iOS' \
+            -configuration Release -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          APP=$(find build -name 'AbbasBuddy.app' -path '*Release-iphoneos*' | head -1)
+          echo "Built: $APP"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qr AbbasBuddy-unsigned.ipa Payload
+          ls -lh AbbasBuddy-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AbbasBuddy-unsigned.ipa
+          path: apps/ios/AbbasBuddy-unsigned.ipa
