@@ -1,6 +1,6 @@
 # Abbas Buddy for iPhone (iOS) — Plan, Routes & Scaffold
 
-> Status: **research + UI shell only (2027-01-01). Not built, not tested on a device.**
+> Status: **standalone YouTube extractor implemented (2027-01-01), iOS CI green, unsigned IPA artifact built. Not yet tested on a real iPhone.** Pure-Swift Innertube extractor (`Services/YouTubeExtractor.swift`): VISIONOS/ANDROID_VR plain-URL clients, no embedded Python, no JS challenge, no PO token; live-verified format list (avc1 ≤1080p + mp4a.40.2) and 206 range downloads from the build sandbox. Some videos may answer LOGIN_REQUIRED bot-checks from datacenter IPs; on-device test is the remaining proof. Companion mode remains optional and needs Kian's explicit yes — not assumed.
 > There is no Xcode/Mac in this workspace, so nothing here is claimed to compile.
 > Priority: second, after the TV-audio fix is confirmed on Kian's TV with a new
 > v1.7.0 download. Do not start the engine work until that verdict is in.
