@@ -2,50 +2,66 @@ import Foundation
 
 // MARK: - Engine boundary
 //
-// The UI talks only to this protocol. Two real engines are planned
-// (see apps/ios/README.md §3); neither exists yet:
+// The UI talks only to this protocol (see apps/ios/README.md §3). Engines:
 //
-//  1. OnDeviceDownloader (Phase 2)
-//     - Embedded CPython (BeeWare Python-Apple-support) + bundled yt-dlp
-//       zipapp + certifi, extraction ONLY ("Python extracts; Swift downloads").
-//       iOS cannot spawn subprocesses, so yt-dlp must never shell out.
-//     - Transfer via URLSession background session (resume data persisted).
-//     - Mux with AVFoundation passthrough; FFmpeg-as-library (LGPL build,
-//       no libx264/GPL parts) only if AVFoundation cannot normalize.
-//     - Strict selector: avc1 + mp4a.40.2, step height down before ever
-//       accepting a non-TV codec; verify H.264 + AAC-LC before `.done`.
-//     - yt-dlp self-update with signature/hash verification (sideload /
-//       TestFlight-internal builds only; App Store 2.5.2 forbids it there).
-//
-//  2. CompanionDownloader (Phase 1.5, only if Kian approves README §2.5)
-//     - POST job to the Windows helper on the home LAN (pairing token in
-//       Keychain), poll progress, download the finished TV-safe MP4.
-//     - Reuses the audited v1.6.1 selection + ffprobe proof + repair.
-//
-// Until then MockDownloader drives the UI shell with fake progress so the
-// screens can be judged on a real iPhone (Phase 1 exit test).
+//  1. OnDeviceDownloader (OnDeviceDownloader.swift)
+//     Extractor (BeeWare CPython + yt-dlp, extraction ONLY — currently a
+//     stub, see Extractor.swift) → BackgroundTransferDownloader (URLSession
+//     background session) → AVFoundation mux → TV-safe verify/repair
+//     (TVSafeMedia.swift, README §5).
+//  2. CompanionDownloader (CompanionDownloader.swift)
+//     LAN HTTP client for the existing Windows helper API; the laptop
+//     downloads + TV-normalizes, the phone pulls the finished MP4 and
+//     re-verifies it before marking the job done.
+//  3. MockDownloader — fake progress for the Phase 1 UI shell. It is still
+//     DownloadManager's default engine because the on-device extractor is
+//     a stub: flipping the default before BeeWare/yt-dlp lands would make
+//     every real link fail. One-line switch once the extractor works:
+//     `DownloadManager.live()` (see DownloadManager.swift).
 
-protocol DownloaderService {
+protocol DownloaderService: AnyObject {
+    /// True when the engine transfers via the shared background URLSession,
+    /// so DownloadManager recreates that session early after relaunch and
+    /// pending system events are delivered to its delegate.
+    var usesBackgroundTransfer: Bool { get }
+
     /// Resolve title/thumbnail/formats for a pasted link.
-    /// TODO(Phase 2): yt-dlp extraction. TODO(Phase 1.5): helper /probe.
     func probe(url: URL) async throws -> DownloadJob
 
     /// Run a job to completion, reporting stage/progress updates.
     /// Implementations MUST run normalize + verify (README §5) before
-    /// reporting `.done`, and set `tvVerified` only on proof.
+    /// reporting `.done`, and set `tvVerified` only on proof — selection
+    /// alone is a promise, verification is the proof; a silent file is
+    /// never marked complete.
+    /// `onUpdate` may be called from any queue; callers hop to MainActor.
     func download(_ job: DownloadJob,
                   onUpdate: @escaping (DownloadJob) -> Void) async throws -> DownloadJob
 
+    /// Best-effort cancel. The in-flight `download` should then throw
+    /// CancellationError. Resume data may be kept for a later retry.
     func cancel(jobID: UUID)
 }
+
+extension DownloaderService {
+    var usesBackgroundTransfer: Bool { false }
+}
+
+// MARK: - Errors (plain language; raw engine output goes to a log, never UI)
 
 enum DownloaderError: LocalizedError {
     case unsupportedLink
     case privateOrRestricted      // public videos only; never ask for login
-    case noTVSafeFormat           // no avc1 + AAC pair at any height
+    case noTVSafeFormat           // no avc1 + AAC-LC pair at any height
     case verificationFailed       // file would be silent on TV — withheld
     case companionUnreachable
+    case companionUnauthorized    // helper rejected the pairing token
+    case rightsConfirmationRequired
     case engineOutdated           // yt-dlp extractor broke; prompt update
+    case extractorUnavailable     // BeeWare/yt-dlp not bundled yet (stub)
+    case transferFailed(String?)  // network/HTTP detail for the log
+    case muxFailed(String?)
+    case fileSystem(String?)
+    case invalidResponse
 
     var errorDescription: String? {
         switch self {
@@ -59,8 +75,32 @@ enum DownloaderError: LocalizedError {
             return "The file did not pass the TV sound check, so it was not saved. Please try again."
         case .companionUnreachable:
             return "Your laptop could not be reached. Check both devices are on the same Wi-Fi."
+        case .companionUnauthorized:
+            return "Your laptop did not accept this phone. Pair it again in Settings."
+        case .rightsConfirmationRequired:
+            return "Confirm you have the right to download this video for personal use first."
         case .engineOutdated:
             return "The video site changed something. Update the engine in Settings, then try again."
+        case .extractorUnavailable:
+            return "On-device downloading is not ready in this build yet. Direct media links and laptop mode still work."
+        case .transferFailed:
+            return "The download was interrupted. Check your connection and try again."
+        case .muxFailed:
+            return "The video and sound could not be combined. Please try again."
+        case .fileSystem:
+            return "There was not enough space or the file could not be saved."
+        case .invalidResponse:
+            return "The server sent an unexpected reply. Please try again."
+        }
+    }
+
+    /// Detail kept for Settings → log; never shown as the main message.
+    var logDetail: String? {
+        switch self {
+        case .transferFailed(let detail), .muxFailed(let detail), .fileSystem(let detail):
+            return detail
+        default:
+            return nil
         }
     }
 }
@@ -68,24 +108,35 @@ enum DownloaderError: LocalizedError {
 // MARK: - Mock engine for the UI shell (Phase 1)
 
 final class MockDownloader: DownloaderService {
+    private let lock = NSLock()
     private var cancelled: Set<UUID> = []
 
     func probe(url: URL) async throws -> DownloadJob {
         try await Task.sleep(nanoseconds: 600_000_000)
         var job = DownloadJob(sourceURL: url)
         job.title = "Sample video (mock engine)"
+        job.durationSeconds = 214
+        job.totalBytes = 48_000_000
         return job
     }
 
     func download(_ job: DownloadJob,
                   onUpdate: @escaping (DownloadJob) -> Void) async throws -> DownloadJob {
+        defer { clearCancelled(job.id) }
         var current = job
         for stage in [JobStage.extracting, .downloading, .normalizing, .verifying] {
             current.stage = stage
             if stage == .downloading {
                 for step in 0...20 {
-                    if cancelled.contains(job.id) { throw CancellationError() }
+                    if isCancelled(job.id) || Task.isCancelled { throw CancellationError() }
                     current.progress = Double(step) / 20.0
+                    let total = current.totalBytes ?? 48_000_000
+                    current.totalBytes = total
+                    current.downloadedBytes = Int64(current.progress * Double(total))
+                    current.speedBytesPerSecond = 6_000_000
+                    current.etaSeconds = current.progress < 1
+                        ? Double(total - (current.downloadedBytes ?? 0)) / 6_000_000
+                        : nil
                     onUpdate(current)
                     try await Task.sleep(nanoseconds: 150_000_000)
                 }
@@ -96,93 +147,26 @@ final class MockDownloader: DownloaderService {
         }
         current.stage = .done
         current.progress = 1
+        current.downloadedBytes = current.totalBytes
+        current.fileSizeBytes = current.totalBytes
+        current.speedBytesPerSecond = nil
+        current.etaSeconds = nil
         current.tvVerified = job.tvSafe   // mock only; real engines must prove it
         current.finishedAt = Date()
         onUpdate(current)
         return current
     }
 
-    func cancel(jobID: UUID) { cancelled.insert(jobID) }
-}
-
-// MARK: - Queue / state owner
-
-@MainActor
-final class DownloadManager: ObservableObject {
-    @Published var jobs: [DownloadJob] = []        // waiting + active + failed
-    @Published var history: [DownloadJob] = []     // verified, finished
-
-    private let engine: DownloaderService
-
-    init(engine: DownloaderService = MockDownloader()) {
-        self.engine = engine
-        // TODO(Phase 2): persist jobs/history (SwiftData or JSON in Documents)
-        // and restore background URLSession tasks after relaunch.
+    func cancel(jobID: UUID) {
+        lock.lock(); cancelled.insert(jobID); lock.unlock()
     }
 
-    var activeJob: DownloadJob? { jobs.first(where: \.isActive) }
-    var waitingJobs: [DownloadJob] { jobs.filter { $0.stage == .waiting } }
-
-    func enqueue(url: URL, quality: QualityOption, tvSafe: Bool) {
-        Task {
-            do {
-                var job = try await engine.probe(url: url)
-                job.quality = quality
-                job.tvSafe = tvSafe
-                jobs.append(job)
-                await run(job)
-            } catch {
-                var failed = DownloadJob(sourceURL: url, quality: quality, tvSafe: tvSafe)
-                failed.stage = .failed
-                failed.failureMessage = (error as? LocalizedError)?.errorDescription
-                    ?? "Something went wrong. Please try again."
-                jobs.append(failed)
-            }
-        }
+    private func isCancelled(_ id: UUID) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return cancelled.contains(id)
     }
 
-    func cancel(_ job: DownloadJob) {
-        engine.cancel(jobID: job.id)
-        update(job.id) { $0.stage = .cancelled }
-    }
-
-    func retry(_ job: DownloadJob) {
-        jobs.removeAll { $0.id == job.id }
-        enqueue(url: job.sourceURL, quality: job.quality, tvSafe: job.tvSafe)
-    }
-
-    func deleteFromHistory(_ job: DownloadJob) {
-        history.removeAll { $0.id == job.id }
-        // TODO(Phase 2): also delete the file in Documents/Downloads.
-    }
-
-    private func run(_ job: DownloadJob) async {
-        do {
-            let finished = try await engine.download(job) { [weak self] update in
-                Task { @MainActor in self?.apply(update) }
-            }
-            jobs.removeAll { $0.id == job.id }
-            history.insert(finished, at: 0)
-        } catch is CancellationError {
-            update(job.id) { $0.stage = .cancelled }
-        } catch {
-            update(job.id) {
-                $0.stage = .failed
-                $0.failureMessage = (error as? LocalizedError)?.errorDescription
-                    ?? "Something went wrong. Please try again."
-            }
-        }
-    }
-
-    private func apply(_ job: DownloadJob) {
-        if let index = jobs.firstIndex(where: { $0.id == job.id }) {
-            jobs[index] = job
-        }
-    }
-
-    private func update(_ id: UUID, _ mutate: (inout DownloadJob) -> Void) {
-        if let index = jobs.firstIndex(where: { $0.id == id }) {
-            mutate(&jobs[index])
-        }
+    private func clearCancelled(_ id: UUID) {
+        lock.lock(); cancelled.remove(id); lock.unlock()
     }
 }

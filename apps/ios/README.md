@@ -3,7 +3,7 @@
 > Status: **research + UI shell only (2027-01-01). Not built, not tested on a device.**
 > There is no Xcode/Mac in this workspace, so nothing here is claimed to compile.
 > Priority: second, after the TV-audio fix is confirmed on Kian's TV with a new
-> v1.6.1 download. Do not start the engine work until that verdict is in.
+> v1.7.0 download. Do not start the engine work until that verdict is in.
 >
 > Product rule carried over from Windows/Android: Abbas Buddy is primarily for
 > Kian himself, shared only if someone requests it — not a public downloading
@@ -26,7 +26,7 @@
    This is a proven pattern — see Alembic, Keraunos and Ghostune in §8.
 2. **Companion mode (fallback / big files):** the same app can hand a link to
    the existing Windows helper on the home Wi-Fi; the laptop downloads +
-   TV-normalizes with the already-audited v1.6.1 pipeline, the iPhone pulls
+   TV-normalizes with the already-audited v1.7.0 pipeline, the iPhone pulls
    the finished MP4 and saves it via share sheet / Files / Photos. This is
    the most reliable path for long 1080p files and needs no on-device Python
    at all — it could even ship first as a proof of the UI.
@@ -50,7 +50,7 @@ touching the screens.
 | **2.2 TestFlight internal** (paid dev account) | ✅ own + ≤100 team | $99/yr + Mac/CI | Install TestFlight, tap invite; build expires every 90 days → re-upload | On-device or companion | Possible | **Best paid route** |
 | **2.3 Sideload: AltStore / SideStore / Xcode** (free Apple ID) | ✅ own iPhone | Free (+ computer for setup/refresh) | 7-day expiry, max 3 sideloaded apps (the store app counts as one); refresh over Wi-Fi; Developer Mode on | On-device or companion | Possible | **Best free route — start here** |
 | **2.4 PWA on Safari** (Add to Home Screen) | ⚠️ partial | Free, no Mac | One tap, but no real install | Server must extract; browser only receives file | Only if server normalizes | Companion-lite only |
-| **2.5 Companion-server** (laptop helper does the work) | ✅ | Free (existing helper) | iPhone + laptop same Wi-Fi; helper must be running | Existing Windows helper (audited) | ✅ strongest — reuses v1.6.1 proof/repair | **Ship as mode/fallback** |
+| **2.5 Companion-server** (laptop helper does the work) | ✅ | Free (existing helper) | iPhone + laptop same Wi-Fi; helper must be running | Existing Windows helper (audited) | ✅ strongest — reuses v1.7.0 proof/repair | **Ship as mode/fallback** |
 | **2.6 Apple Shortcuts** | ⚠️ fragile | Free | Import shortcut; breaks when sites change | Calls a server/API or fragile web scraping | No | Stopgap, not a product |
 | **2.7 EU alternative marketplace** (AltStore PAL etc.) | ❌ Kian is in Pakistan | Developer fees + notarization | — | — | — | Not applicable |
 
@@ -150,7 +150,7 @@ What doesn't:
 ### 2.5 Companion-server model — reuse the audited Windows pipeline
 
 Flow: iPhone app (or PWA) → `POST /jobs {url, quality, tvSafe:true}` to the
-helper on the home LAN → helper runs the exact v1.6.1 selection + ffprobe
+helper on the home LAN → helper runs the exact v1.7.0 selection + ffprobe
 proof + in-place repair → iPhone polls/streams progress → downloads the
 finished MP4 over Wi-Fi → share sheet to Files/Photos/AirDrop to TV apps.
 
@@ -285,7 +285,7 @@ Home to accept an incoming URL from day one.
 
 ## 5. TV-safe MP4 guarantee — carried over, same proof standard
 
-The v1.6.1 rule ports verbatim: **selection is a promise, verification is
+The v1.7.0 rule ports verbatim: **selection is a promise, verification is
 the proof; a silent file is never marked complete.**
 
 1. **Select strict:** `bestvideo[height<=H][fps<=30][vcodec^=avc1] +
@@ -339,7 +339,7 @@ the proof; a silent file is never marked complete.**
 
 ## 7. What Kian must provide / decide
 
-1. **TV verdict first:** new v1.6.1 download tested on TV (sound?) — iPhone
+1. **TV verdict first:** new v1.7.0 download tested on TV (sound?) — iPhone
    work stays second priority until then.
 2. **An iPhone** (model + iOS version) for real-device testing, and whether
    it's his daily phone.
@@ -377,7 +377,7 @@ the proof; a silent file is never marked complete.**
   2.5.2 blocks in-app yt-dlp updates for App Store builds.
 - ffmpeg.wasm on iOS Safari: ~25–30 MB core, in-memory FS (~3× file size),
   tab killed ~1–1.5 GB heap, background suspension — not a normalize engine.
-- This repo: `apps/helper/src/screenvault_helper/downloads.py` — v1.6.1
+- This repo: `apps/helper/src/screenvault_helper/downloads.py` — v1.7.0
   strict avc1 + mp4a.40.2 selection, ffprobe proof, in-place AAC-LC repair.
 
 ## 9. Scaffold map (`AbbasBuddy/`)
