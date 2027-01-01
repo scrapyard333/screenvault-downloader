@@ -87,9 +87,11 @@ export default function Home() {
               <div className="cta" id="download">
                 <a className="btn btn-primary" href={WINDOWS_URL}>⬇ Download for Windows</a>
                 <a className="btn btn-navy" href={ANDROID_URL}>⬇ Download for Android</a>
+                <a className="btn btn-navy" href="/iphone">🍎 Use on iPhone — no install</a>
               </div>
               <p className="small">
-                Windows 10/11 laptop · Android 8 or newer · Each works completely by itself —
+                Windows 10/11 laptop · Android 8 or newer · iPhone: open in Safari and use directly,
+                Add to Home Screen for an app icon. Each works completely by itself —
                 no QR code, no connecting devices.
               </p>
             </div>
