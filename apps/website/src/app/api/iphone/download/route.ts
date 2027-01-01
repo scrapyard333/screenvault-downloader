@@ -14,6 +14,7 @@ import ffmpegPath from "ffmpeg-static";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
+export const preferredRegion = "bom1";
 
 const MAX_BYTES = 400 * 1048576;
 

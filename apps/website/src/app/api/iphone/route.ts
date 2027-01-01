@@ -8,6 +8,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Mumbai egress: closer to PK users and a different datacenter pool than
+// the default US region, which YouTube bot-checks hardest.
+export const preferredRegion = "bom1";
 
 const CLIENTS = [
   // IOS_PRODUCER first: measured 2027-01-02 on ZIYkgiUyw3I it answers OK
@@ -100,59 +103,66 @@ export async function POST(req: NextRequest) {
   const collected: NonNullable<ReturnType<typeof parseFormat>>[] = [];
   let meta: { title: string; durationSeconds: number; thumbnail?: string } | null = null;
   let visitorData: string | undefined;
-  for (const c of CLIENTS) {
-    // Each client gets a plain attempt, then (if YouTube handed us
-    // visitorData) one retry carrying it — that pairing clears some
-    // LOGIN_REQUIRED bot checks without any login or PO token.
+  const diagnostics: { client: string; status: string }[] = [];
+
+  async function tryClient(c: (typeof CLIENTS)[number]) {
+    // Plain attempt, then one retry carrying visitorData if YouTube
+    // handed us one — that pairing clears some LOGIN_REQUIRED checks.
     for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "User-Agent": c.ua,
-          "X-YouTube-Client-Name": c.id, "X-YouTube-Client-Version": c.version,
-          "X-Goog-Visitor-Id": visitorData ?? "",
-          Origin: "https://www.youtube.com", Referer: "https://www.youtube.com/" },
-        body: JSON.stringify({
-          context: { client: { clientName: c.name, clientVersion: c.version,
-            hl: "en", gl: "US", userAgent: c.ua,
-            ...(visitorData ? { visitorData } : {}), ...c.extra },
-            user: { lockedSafetyMode: false },
-            request: { useSsl: true } },
-          videoId: id, racyCheckOk: true, contentCheckOk: true,
-          playbackContext: { contentPlaybackContext: { html5Preference: "HTML5_PREF_WANTS" } },
-        }),
-        signal: AbortSignal.timeout(20000),
-      });
-      if (!res.ok) break;
-      const root = await res.json();
-      const vd = root?.responseContext?.visitorData;
-      if (typeof vd === "string" && vd) visitorData = vd;
-      const status = root?.playabilityStatus?.status;
-      const reason = String(root?.playabilityStatus?.reason ?? "");
-      if (status !== "OK") {
-        if (/private video|age|members-only/i.test(reason))
-          lastError = "Ye video private / age-restricted / members-only hai — Abbas Buddy sirf public videos download karta hai.";
-        lastError = "YouTube ne is waqt web version ko roka hai (bot check). Windows/Android app se ye video download ho jayegi, ya thodi dair baad try karein.";
-        if (attempt === 0 && visitorData) continue; // retry with visitorData
-        break;
-      }
-      const sd = root.streamingData ?? {};
-      const formats = [...(sd.formats ?? []), ...(sd.adaptiveFormats ?? [])]
-        .map((f: Fmt) => parseFormat(f, c.ua)).filter(Boolean);
-      collected.push(...(formats as NonNullable<ReturnType<typeof parseFormat>>[]));
-      const d = root.videoDetails ?? {};
-      meta = { title: d.title ?? "YouTube video",
-        durationSeconds: Number(d.lengthSeconds ?? 0),
-        thumbnail: d.thumbnail?.thumbnails?.at(-1)?.url };
-      // Keep trying other clients: VISIONOS often has no combined video,
-      // ANDROID_VR usually carries the 360p progressive MP4.
-      break; // this client answered; move on / finish below
-    } catch { break; /* try next client */ }
+      try {
+        const res = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "User-Agent": c.ua,
+            "X-YouTube-Client-Name": c.id, "X-YouTube-Client-Version": c.version,
+            ...(visitorData ? { "X-Goog-Visitor-Id": visitorData } : {}),
+            Origin: "https://www.youtube.com", Referer: "https://www.youtube.com/" },
+          body: JSON.stringify({
+            context: { client: { clientName: c.name, clientVersion: c.version,
+              hl: "en", gl: "PK", userAgent: c.ua,
+              ...(visitorData ? { visitorData } : {}), ...c.extra },
+              user: { lockedSafetyMode: false },
+              request: { useSsl: true } },
+            videoId: id, racyCheckOk: true, contentCheckOk: true,
+            playbackContext: { contentPlaybackContext: { html5Preference: "HTML5_PREF_WANTS" } },
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok) { diagnostics.push({ client: c.name, status: "HTTP " + res.status }); return; }
+        const root = await res.json();
+        const vd = root?.responseContext?.visitorData;
+        if (typeof vd === "string" && vd) visitorData = vd;
+        const status = String(root?.playabilityStatus?.status ?? "UNKNOWN");
+        diagnostics.push({ client: c.name, status });
+        if (status !== "OK") {
+          const reason = String(root?.playabilityStatus?.reason ?? "");
+          if (/private video|age|members-only/i.test(reason))
+            lastError = "Ye video private / age-restricted / members-only hai — Abbas Buddy sirf public videos download karta hai.";
+          else if (!/private|age|members-only/.test(lastError))
+            lastError = "YouTube ne is waqt web version ko roka hai (bot check). Windows/Android app se ye video download ho jayegi, ya thodi dair baad try karein.";
+          if (attempt === 0 && visitorData) continue;
+          return;
+        }
+        const sd = root.streamingData ?? {};
+        const formats = [...(sd.formats ?? []), ...(sd.adaptiveFormats ?? [])]
+          .map((f: Fmt) => parseFormat(f, c.ua)).filter(Boolean);
+        collected.push(...(formats as NonNullable<ReturnType<typeof parseFormat>>[]));
+        const d = root.videoDetails ?? {};
+        meta = { title: d.title ?? "YouTube video",
+          durationSeconds: Number(d.lengthSeconds ?? 0),
+          thumbnail: d.thumbnail?.thumbnails?.at(-1)?.url };
+        return;
+      } catch { diagnostics.push({ client: c.name, status: "NETWORK" }); return; }
     }
-    if (collected.some((f) => f.kind === "videoonly" && (f.height ?? 0) >= 720)
-        && collected.some((f) => f.kind === "audio")) break;
   }
+
+  const ready = () =>
+    collected.some((f) => f.kind === "videoonly" && (f.height ?? 0) >= 720)
+    && collected.some((f) => f.kind === "audio");
+  // Wave 1: ungated-URL clients in parallel. Wave 2: the rest.
+  await Promise.all([CLIENTS[0], CLIENTS[6], CLIENTS[1]].map(tryClient));
+  if (!ready()) await Promise.all(CLIENTS.filter((_, i) => ![0, 1, 6].includes(i)).map(tryClient));
   if (meta && collected.length) {
+    const m = meta as { title: string; durationSeconds: number; thumbnail?: string };
     // Pair each H.264 video-only stream with the best AAC audio for muxing.
     const audios = collected.filter((f) => f.kind === "audio")
       .sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
@@ -177,18 +187,16 @@ export async function POST(req: NextRequest) {
         return r.status === 206 || r.status === 200;
       } catch { return false; }
     }
-    const usable: typeof uniq = [];
-    for (const f of uniq) {
-      if (f.kind === "mux") {
-        const aSize = audios[0]?.size;
-        if (await probe(f.url, f.ua, f.size) && await probe(f.aurl, f.ua, aSize))
-          usable.push(f);
-      } else if (await probe(f.url, f.ua, f.size)) usable.push(f);
-    }
+    const aSize = audios[0]?.size;
+    const flags = await Promise.all(uniq.map(async (f) =>
+      f.kind === "mux"
+        ? (await probe(f.url, f.ua, f.size)) && (await probe(f.aurl, f.ua, aSize))
+        : probe(f.url, f.ua, f.size)));
+    const usable = uniq.filter((_, i) => flags[i]);
     if (usable.some((f) => f.kind === "mux"))
-      return NextResponse.json({ ...meta, formats: usable });
+      return NextResponse.json({ ...m, formats: usable });
     if (usable.length)
-      return NextResponse.json({ ...meta, formats: usable });
+      return NextResponse.json({ ...m, formats: usable });
   }
-  return NextResponse.json({ error: lastError }, { status: 502 });
+  return NextResponse.json({ error: lastError, diagnostics }, { status: 502 });
 }
