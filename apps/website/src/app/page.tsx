@@ -1,12 +1,12 @@
 import Image from "next/image";
 
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const WINDOWS_URL =
   process.env.NEXT_PUBLIC_WINDOWS_DOWNLOAD_URL ||
-  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.7.0/abbas-buddy-v1.7.0.zip";
+  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.8.0/abbas-buddy-v1.8.0.zip";
 const ANDROID_URL =
   process.env.NEXT_PUBLIC_ANDROID_DOWNLOAD_URL ||
-  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.7.0/AbbasBuddy.apk";
+  "https://github.com/scrapyard333/screenvault-downloader/releases/download/v1.8.0/AbbasBuddy.apk";
 
 const features = [
   ["🎬", "Any public video", "Cartoons, naats, lectures, family videos — paste the link and Abbas Buddy handles the rest automatically."],
