@@ -80,11 +80,19 @@ export async function GET(req: NextRequest) {
       for (let start = 0; start < size; start += CHUNK) {
         const end = Math.min(start + CHUNK - 1, size - 1);
         jobs.push(async () => {
-          const r = await fetch(src, { headers: { "User-Agent": ua,
-            Range: `bytes=${start}-${end}` } });
-          if (!r.ok) throw new Error("upstream chunk");
-          const buf = Buffer.from(await r.arrayBuffer());
-          await fh.write(buf, 0, buf.byteLength, start);
+          let lastErr: unknown;
+          for (let tries = 0; tries < 3; tries++) {
+            try {
+              const r = await fetch(src, { headers: { "User-Agent": ua,
+                Range: `bytes=${start}-${end}` } });
+              if (!r.ok) throw new Error("upstream chunk " + r.status);
+              const buf = Buffer.from(await r.arrayBuffer());
+              if (buf.byteLength !== end - start + 1) throw new Error("short chunk");
+              await fh.write(buf, 0, buf.byteLength, start);
+              return;
+            } catch (e) { lastErr = e; }
+          }
+          throw lastErr;
         });
       }
       try {
@@ -104,8 +112,10 @@ export async function GET(req: NextRequest) {
     if (info.size === 0 || info.size > MAX_BYTES) throw new Error("size");
     // Verify codecs from ffmpeg's own probe of the finished file.
     const probe = await run(["-i", out]);
-    if (!/Video: h264/.test(probe.stderr) || !/Audio: aac/.test(probe.stderr))
-      throw new Error("verify failed");
+    if (!/Video: h264/.test(probe.stderr)
+        || !/Audio: aac \(LC\)/.test(probe.stderr)
+        || !/48000 Hz, stereo/.test(probe.stderr))
+      throw new Error("verify failed: " + probe.stderr.slice(-400));
     const stream = createReadStream(out);
     stream.on("close", () => { rm(dir, { recursive: true, force: true }).catch(() => {}); });
     return new NextResponse(Readable.toWeb(stream) as ReadableStream, {

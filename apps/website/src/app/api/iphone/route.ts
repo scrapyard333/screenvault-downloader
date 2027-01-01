@@ -10,15 +10,43 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const CLIENTS = [
+  // IOS_PRODUCER first: measured 2027-01-02 on ZIYkgiUyw3I it answers OK
+  // from a datacenter IP, returns only H.264 + mp4a formats, and its
+  // googlevideo URLs serve mid-file ranges (206) with no PO token —
+  // unlike IOS/ANDROID, whose URLs 403 past the first chunk (GVS POT).
+  { name: "IOS_PRODUCER", version: "0.147.945", id: "92",
+    ua: "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+    extra: { deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iPhone", osVersion: "18.3.2.22D82" } },
+  { name: "TVHTML5", version: "5.20260707", id: "7",
+    ua: "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+    extra: { deviceMake: "Samsung", deviceModel: "UKS9800", osName: "Tizen", osVersion: "2.4.0" } },
+  // IOS/ANDROID first: measured 2027-01-02 they answer OK from datacenter
+  // IPs where VISIONOS/ANDROID_VR return LOGIN_REQUIRED bot-check for the
+  // same video. Several versions each, since YouTube gates clients over time.
+  { name: "IOS", version: "20.10.4", id: "5",
+    ua: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X)",
+    extra: { deviceMake: "Apple", deviceModel: "iPhone16,2", osName: "iOS", osVersion: "18.2" } },
+  { name: "ANDROID", version: "20.10.38", id: "3",
+    ua: "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+    extra: { osName: "Android", osVersion: "14", androidSdkVersion: 34 } },
+  { name: "IOS", version: "19.45.4", id: "5",
+    ua: "com.google.ios.youtube/19.45.4 (iPhone15,3; U; CPU iOS 17_6 like Mac OS X)",
+    extra: { deviceMake: "Apple", deviceModel: "iPhone15,3", osName: "iOS", osVersion: "17.6" } },
+  { name: "ANDROID", version: "19.47.53", id: "3",
+    ua: "com.google.android.youtube/19.47.53 (Linux; U; Android 13) gzip",
+    extra: { osName: "Android", osVersion: "13", androidSdkVersion: 33 } },
   { name: "VISIONOS", version: "1.02", id: "101",
-    ua: "com.google.visionos.youtube/1.02 (RealityDevice14,1; U; CPU visionOS 2_0 like Mac OS X; US)",
-    extra: { deviceMake: "Apple", deviceModel: "RealityDevice14,1", osName: "visionOS", osVersion: "2.0" } },
+    ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+    extra: { deviceMake: "Apple", deviceModel: "RealityDevice17,1", osName: "visionOS", osVersion: "26.5.23O471" } },
   { name: "ANDROID_VR", version: "1.65.10", id: "28",
     ua: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
     extra: { deviceMake: "Oculus", deviceModel: "Quest 3", osName: "Android", osVersion: "12L", androidSdkVersion: 32 } },
   { name: "ANDROID_VR", version: "1.60.19", id: "28",
     ua: "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
     extra: { deviceMake: "Oculus", deviceModel: "Quest 3", osName: "Android", osVersion: "12L", androidSdkVersion: 32 } },
+  { name: "TVHTML5", version: "7.20250101.19.00", id: "7",
+    ua: "Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/4.0 Chrome/76.0.3809.146 TV Safari/537.36",
+    extra: {} },
 ];
 
 function videoId(raw: string): string | null {
@@ -71,32 +99,42 @@ export async function POST(req: NextRequest) {
   let lastError = "YouTube ne abhi jawab nahi diya. Thodi dair baad try karein.";
   const collected: NonNullable<ReturnType<typeof parseFormat>>[] = [];
   let meta: { title: string; durationSeconds: number; thumbnail?: string } | null = null;
+  let visitorData: string | undefined;
   for (const c of CLIENTS) {
+    // Each client gets a plain attempt, then (if YouTube handed us
+    // visitorData) one retry carrying it — that pairing clears some
+    // LOGIN_REQUIRED bot checks without any login or PO token.
+    for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
         method: "POST",
         headers: { "Content-Type": "application/json", "User-Agent": c.ua,
           "X-YouTube-Client-Name": c.id, "X-YouTube-Client-Version": c.version,
-          Origin: "https://www.youtube.com" },
+          "X-Goog-Visitor-Id": visitorData ?? "",
+          Origin: "https://www.youtube.com", Referer: "https://www.youtube.com/" },
         body: JSON.stringify({
           context: { client: { clientName: c.name, clientVersion: c.version,
-            hl: "en", gl: "US", userAgent: c.ua, ...c.extra } },
-          videoId: id,
+            hl: "en", gl: "US", userAgent: c.ua,
+            ...(visitorData ? { visitorData } : {}), ...c.extra },
+            user: { lockedSafetyMode: false },
+            request: { useSsl: true } },
+          videoId: id, racyCheckOk: true, contentCheckOk: true,
           playbackContext: { contentPlaybackContext: { html5Preference: "HTML5_PREF_WANTS" } },
         }),
         signal: AbortSignal.timeout(20000),
       });
-      if (!res.ok) continue;
+      if (!res.ok) break;
       const root = await res.json();
+      const vd = root?.responseContext?.visitorData;
+      if (typeof vd === "string" && vd) visitorData = vd;
       const status = root?.playabilityStatus?.status;
       const reason = String(root?.playabilityStatus?.reason ?? "");
       if (status !== "OK") {
-        if (/private|age|members|unavailable/i.test(reason))
-          return NextResponse.json({ error:
-            "Ye video private / age-restricted / unavailable hai — Abbas Buddy sirf public videos download karta hai." },
-            { status: 422 });
+        if (/private video|age|members-only/i.test(reason))
+          lastError = "Ye video private / age-restricted / members-only hai — Abbas Buddy sirf public videos download karta hai.";
         lastError = "YouTube ne is waqt web version ko roka hai (bot check). Windows/Android app se ye video download ho jayegi, ya thodi dair baad try karein.";
-        continue;
+        if (attempt === 0 && visitorData) continue; // retry with visitorData
+        break;
       }
       const sd = root.streamingData ?? {};
       const formats = [...(sd.formats ?? []), ...(sd.adaptiveFormats ?? [])]
@@ -108,8 +146,11 @@ export async function POST(req: NextRequest) {
         thumbnail: d.thumbnail?.thumbnails?.at(-1)?.url };
       // Keep trying other clients: VISIONOS often has no combined video,
       // ANDROID_VR usually carries the 360p progressive MP4.
-      if (collected.some((f) => f.kind === "videoonly" && (f.height ?? 0) >= 720)) break;
-    } catch { /* try next client */ }
+      break; // this client answered; move on / finish below
+    } catch { break; /* try next client */ }
+    }
+    if (collected.some((f) => f.kind === "videoonly" && (f.height ?? 0) >= 720)
+        && collected.some((f) => f.kind === "audio")) break;
   }
   if (meta && collected.length) {
     // Pair each H.264 video-only stream with the best AAC audio for muxing.
@@ -123,8 +164,31 @@ export async function POST(req: NextRequest) {
       (a.kind === b.kind ? (b.height ?? 0) - (a.height ?? 0) : a.kind === "mux" ? -1 : 1));
     const seen = new Set<string>(); const uniq = sorted.filter((f) => {
       if (seen.has(f.label)) return false; seen.add(f.label); return true; });
-    if (uniq.some((f) => f.kind === "mux"))
-      return NextResponse.json({ ...meta, formats: uniq });
+    // Probe mid-file ranges: PO-gated clients (IOS/ANDROID) serve the
+    // first chunk then 403, so never offer a format that cannot finish.
+    async function probe(url: string, ua: string, size?: number) {
+      if (!size || size < 200000) return true;
+      const start = Math.floor(size / 2);
+      try {
+        const r = await fetch(url, { headers: { "User-Agent": ua,
+          Range: `bytes=${start}-${start + 1023}` },
+          signal: AbortSignal.timeout(15000) });
+        await r.arrayBuffer().catch(() => {});
+        return r.status === 206 || r.status === 200;
+      } catch { return false; }
+    }
+    const usable: typeof uniq = [];
+    for (const f of uniq) {
+      if (f.kind === "mux") {
+        const aSize = audios[0]?.size;
+        if (await probe(f.url, f.ua, f.size) && await probe(f.aurl, f.ua, aSize))
+          usable.push(f);
+      } else if (await probe(f.url, f.ua, f.size)) usable.push(f);
+    }
+    if (usable.some((f) => f.kind === "mux"))
+      return NextResponse.json({ ...meta, formats: usable });
+    if (usable.length)
+      return NextResponse.json({ ...meta, formats: usable });
   }
   return NextResponse.json({ error: lastError }, { status: 502 });
 }
