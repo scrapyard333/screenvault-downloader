@@ -40,7 +40,7 @@ jobs:
           mkdir -p Payload && cp -R "$APP" Payload/
           zip -qr AbbasBuddy-unsigned.ipa Payload
           ls -lh AbbasBuddy-unsigned.ipa
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: AbbasBuddy-unsigned.ipa
           path: apps/ios/AbbasBuddy-unsigned.ipa

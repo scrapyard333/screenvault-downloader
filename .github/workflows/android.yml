@@ -21,7 +21,7 @@ jobs:
         run: chmod +x ./gradlew && ./gradlew assembleDebug --stacktrace
       - name: Name the ready-to-install APK
         run: cp apps/android/app/build/outputs/apk/debug/app-debug.apk AbbasBuddy.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: AbbasBuddy.apk
           path: AbbasBuddy.apk
