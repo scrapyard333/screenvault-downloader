@@ -24,10 +24,9 @@ final class DownloadManager: ObservableObject {
     private var lastAppliedProgress: [UUID: Double] = [:]
     private var lastPersistedProgress: [UUID: Double] = [:]
 
-    /// Default engine stays the mock until the BeeWare/yt-dlp extractor
-    /// lands (see DownloaderService.swift). Use `.live()` / `.companion`
-    /// to run a real engine.
-    init(engine: DownloaderService = MockDownloader(),
+    /// Default is the real on-device engine (standalone YouTube +
+    /// direct links). Mock/companion remain for previews/fallback.
+    init(engine: DownloaderService = OnDeviceDownloader(),
          store: JobStore = JobStore(),
          maxConcurrent: Int = 1) {
         self.engine = engine

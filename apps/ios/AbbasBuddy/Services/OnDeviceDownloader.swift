@@ -7,8 +7,8 @@ import Foundation
 // mux → verify (README §5) → one audio repair export if needed →
 // re-verify → only then move into Documents/Downloads and report done.
 //
-// With the BeeWare extractor still a stub, page links fail honestly
-// with .extractorUnavailable; direct media links run the full pipeline.
+// StandaloneExtractor resolves YouTube links on-device (Innertube,
+// YouTubeExtractor.swift) and direct media links; no laptop needed.
 
 final class OnDeviceDownloader: DownloaderService, @unchecked Sendable {
     var usesBackgroundTransfer: Bool { true }
@@ -26,7 +26,7 @@ final class OnDeviceDownloader: DownloaderService, @unchecked Sendable {
     private var extractionCache: [URL: (media: ExtractedMedia, at: Date)] = [:]
     private let cacheTTL: TimeInterval = 5 * 60
 
-    init(extractor: MediaExtractor = BeeWareYTDlpExtractor(),
+    init(extractor: MediaExtractor = StandaloneExtractor(),
          transfer: BackgroundTransferDownloader = .shared) {
         self.extractor = extractor
         self.transfer = transfer
